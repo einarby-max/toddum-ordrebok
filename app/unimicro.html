@@ -43,12 +43,10 @@ pre{white-space:pre-wrap;word-break:break-word;background:rgba(0,0,0,.04);paddin
 <div class="card"><pre id="ut">Ikke logget inn.</pre></div>
 </main>
 <script>
-const CLIENT_ID = "46b68e78-3649-4386-99fa-e5e05d41677c";
 const ENV = {
-  test: { auth: "https://test-login.unimicro.no", api: "https://test.unimicro.no" },
-  prod: { auth: "https://login.unimicro.no", api: "https://app.unimicro.no" }
+  test: { auth: "https://test-login.unimicro.no", api: "https://test.unimicro.no", clientId: "46b68e78-3649-4386-99fa-e5e05d41677c", scope: "openid profile AppFramework" },
+  prod: { auth: "https://login.unimicro.no", api: "https://app.unimicro.no", clientId: "82ce009c-d484-4708-be63-891e3dacd47e", scope: "openid profile AppFramework Sales.Admin" }
 };
-const SCOPE_STD = "openid profile AppFramework";
 const $ = s => document.querySelector(s), ut = t => $("#ut").textContent = typeof t === "string" ? t : JSON.stringify(t, null, 2);
 const ss = { get: k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) {} }, del: k => { try { sessionStorage.removeItem(k); } catch (e) {} } };
 const redirect = location.origin + location.pathname;
@@ -57,7 +55,8 @@ const tilfeldig = n => b64u(crypto.getRandomValues(new Uint8Array(n)));
 async function discovery(env) { const r = await fetch(ENV[env].auth + "/.well-known/openid-configuration"); if (!r.ok) throw new Error("Fant ikke innloggingsserveren (" + r.status + ")"); return r.json(); }
 
 $("#env").value = ss.get("um_env") || "test";
-$("#scope").value = ss.get("um_scope") || SCOPE_STD;
+$("#scope").value = ss.get("um_scope") || ENV[$("#env").value].scope;
+$("#env").onchange = () => { $("#scope").value = ENV[$("#env").value].scope; };
 
 $("#login").onclick = async () => {
   try {
@@ -65,7 +64,7 @@ $("#login").onclick = async () => {
     const d = await discovery(env), verifier = tilfeldig(48), state = tilfeldig(16);
     const challenge = b64u(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
     ss.set("um_verifier", verifier); ss.set("um_state", state);
-    const q = new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: redirect, response_type: "code", scope, state, code_challenge: challenge, code_challenge_method: "S256" });
+    const q = new URLSearchParams({ client_id: ENV[env].clientId, redirect_uri: redirect, response_type: "code", scope, state, code_challenge: challenge, code_challenge_method: "S256" });
     location.href = d.authorization_endpoint + "?" + q;
   } catch (e) { ut("Feil: " + e.message); }
 };
@@ -78,7 +77,7 @@ async function callback() {
   history.replaceState(null, "", redirect);
   if (p.get("state") !== ss.get("um_state")) { ut("Innloggingen kunne ikke bekreftes (state stemmer ikke). Prøv igjen."); return; }
   const env = ss.get("um_env") || "test", d = await discovery(env);
-  const body = new URLSearchParams({ grant_type: "authorization_code", client_id: CLIENT_ID, code, redirect_uri: redirect, code_verifier: ss.get("um_verifier") || "" });
+  const body = new URLSearchParams({ grant_type: "authorization_code", client_id: ENV[env].clientId, code, redirect_uri: redirect, code_verifier: ss.get("um_verifier") || "" });
   const r = await fetch(d.token_endpoint, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
   const j = await r.json().catch(() => ({}));
   ss.del("um_verifier"); ss.del("um_state");

@@ -2,9 +2,10 @@
    Innloggingen skjer på unimicro.html, som legger token i sessionStorage og sender brukeren tilbake.
    Miljø: test (test.unimicro.no) til appen er godkjent av Unimicro; deretter prod (app.unimicro.no). */
 const Um = (() => {
-  const CLIENT_ID = "46b68e78-3649-4386-99fa-e5e05d41677c";
-  const ENV = { test: { auth: "https://test-login.unimicro.no", api: "https://test.unimicro.no", navn: "testselskapet" }, prod: { auth: "https://login.unimicro.no", api: "https://app.unimicro.no", navn: "Unimicro" } };
-  const SCOPE = "openid profile AppFramework";
+  /* Prod-klienten ble godkjent av Unimicro 01.12.2026 (sak PSD-4089) og har egen ClientID og scopes. */
+  const ENV = {
+    test: { auth: "https://test-login.unimicro.no", api: "https://test.unimicro.no", navn: "testselskapet", clientId: "46b68e78-3649-4386-99fa-e5e05d41677c", scope: "openid profile AppFramework" },
+    prod: { auth: "https://login.unimicro.no", api: "https://app.unimicro.no", navn: "Unimicro", clientId: "82ce009c-d484-4708-be63-891e3dacd47e", scope: "openid profile AppFramework Sales.Admin" } };
   const KONTO = "3040", MVA = "31";
   const ss = { get: k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) {} }, del: k => { try { sessionStorage.removeItem(k); } catch (e) {} } };
   const env = () => ss.get("um_env") || "test";
@@ -24,9 +25,9 @@ const Um = (() => {
     const e = env(), d = await fetch(ENV[e].auth + "/.well-known/openid-configuration").then(r => r.json());
     const verifier = tilfeldig(48), state = tilfeldig(16);
     const challenge = b64u(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
-    ss.set("um_verifier", verifier); ss.set("um_state", state); ss.set("um_env", e); ss.set("um_scope", SCOPE);
+    ss.set("um_verifier", verifier); ss.set("um_state", state); ss.set("um_env", e); ss.set("um_scope", ENV[e].scope);
     ss.set("um_return", location.pathname + location.search);
-    location.href = d.authorization_endpoint + "?" + new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: callbackUrl(), response_type: "code", scope: SCOPE, state, code_challenge: challenge, code_challenge_method: "S256" });
+    location.href = d.authorization_endpoint + "?" + new URLSearchParams({ client_id: ENV[e].clientId, redirect_uri: callbackUrl(), response_type: "code", scope: ENV[e].scope, state, code_challenge: challenge, code_challenge_method: "S256" });
   }
   async function req(method, path, body) {
     const t = token(); if (!t) throw Object.assign(new Error("Ikke logget inn i Unimicro"), { login: true });
