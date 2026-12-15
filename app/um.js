@@ -59,8 +59,10 @@ const Um = (() => {
       get(`/api/biz/accounts?filter=${q("AccountNumber eq " + KONTO)}&select=ID`),
       get(`/api/biz/vattypes?filter=${q("VatCode eq '" + MVA + "'")}&select=ID`),
       get(`/api/biz/products?select=ID,PartName,Name,PriceExVat&top=1000`),
-      get(`/api/biz/customers?select=ID,CustomerNumber&top=5000`)]);
-    return { kontoId: konto[0]?.ID, mvaId: mva[0]?.ID, prod: new Map(prod.map(p => [String(p.PartName), p])), kunder: new Map(kunder.map(k => [String(k.CustomerNumber), k])) };
+      get(`/api/biz/customers?select=ID,CustomerNumber,CreditDays&top=5000`)]);
+    /* Standard kredittid fra firmainnstillingene, ellers 14 dager. Kundens egen kredittid går foran. */
+    let kreditt = 14; try { const cs = await get(`/api/biz/companysettings?select=CustomerCreditDays`); const v = (Array.isArray(cs) ? cs[0] : cs)?.CustomerCreditDays; if (v > 0) kreditt = v; } catch (e) {}
+    return { kontoId: konto[0]?.ID, mvaId: mva[0]?.ID, kreditt, prod: new Map(prod.map(p => [String(p.PartName), p])), kunder: new Map(kunder.map(k => [String(k.CustomerNumber), k])) };
   }
   async function lagProdukt(o, p) {
     const n = await post("/api/biz/products", { PartName: p.varenr, Name: p.navn || p.kort, PriceExVat: Number(p.pris) || 0, AccountID: o.kontoId, VatTypeID: o.mvaId, Unit: p.enhet || "stk" });
@@ -71,12 +73,17 @@ const Um = (() => {
     o.kunder.set(String(k.kundenr), n); return n;
   }
 
-  /* Sender ukas ordre (samme utvalg og regler som Excel-fila) som salgsordre. Ordre som allerede er sendt til samme miljø hoppes over. */
-  async function sendUke(grunnlag) {
+  const harKobling = o => { const i = info(o); return !!(i && (i.id || i.fakturaId)); };
+  const plussDager = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  /* Sender ukas ordre (samme utvalg og regler som Excel-fila) til Unimicro.
+     som = "ordre": salgsordre, som Silje gjør om til faktura i Unimicro.
+     som = "kladd": fakturakladd (ikke fakturert, ikke bokført, ikke sendt). Silje ser over, fakturerer og sender i Unimicro.
+     Ordre som allerede er sendt til samme miljø (som ordre eller kladd), hoppes over. */
+  async function sendUke(grunnlag, som = "ordre") {
     if (!(await klar())) return;
     const e = env(), o = await oppslag();
     if (!o.kontoId || !o.mvaId) throw new Error("Fant ikke konto 3040 eller mva-kode 31 i Unimicro.");
-    const nye = grunnlag.filter(g => !(info(g.o) && info(g.o).id));
+    const nye = grunnlag.filter(g => !harKobling(g.o));
     const mangler = { prod: new Set(), kunder: new Set() };
     nye.forEach(g => { if (!o.kunder.has(String(g.b.kundenr))) mangler.kunder.add(g.b); g.linjer.forEach(l => { if (!o.prod.has(String(l.varenr))) mangler.prod.add(l.p || { varenr: l.varenr }); }); });
     if (mangler.prod.size || mangler.kunder.size) {
@@ -87,13 +94,21 @@ const Um = (() => {
     const res = { sendt: [], feil: [], hoppet: grunnlag.length - nye.length };
     for (const g of nye) {
       try {
-        const body = { CustomerID: o.kunder.get(String(g.b.kundenr)).ID, OrderDate: iDag(), DeliveryDate: g.levDato, OurReference: g.varRef, YourReference: g.deresRef, Requisition: g.rekv,
+        const kunde = o.kunder.get(String(g.b.kundenr));
+        const body = { CustomerID: kunde.ID, DeliveryDate: g.levDato, OurReference: g.varRef, YourReference: g.deresRef, Requisition: g.rekv,
           Items: g.linjer.map(l => ({ ProductID: o.prod.get(String(l.varenr)).ID, ItemText: l.navn, NumberOfItems: l.antall, PriceExVat: l.pris, DiscountPercent: l.rabatt || 0, VatTypeID: o.mvaId, AccountID: o.kontoId })) };
         if (g.levAdr) Object.assign(body, { ShippingAddressLine1: g.levAdr, ShippingPostalCode: g.levPnr, ShippingCity: g.levSted });
-        const n = await post("/api/biz/orders", body);
-        const i0 = { env: e, id: n.ID, nr: n.OrderNumber, sum: n.TaxExclusiveAmount, tid: new Date().toISOString(), av: S.bruker?.navn || "" };
-        await lagreInfo(g.o, i0);
-        res.sendt.push({ navn: g.o.kundeNavn, nr: n.OrderNumber, sum: n.TaxExclusiveAmount });
+        const tid = new Date().toISOString(), av = S.bruker?.navn || "";
+        if (som === "kladd") {
+          const dato = iDag(), dager = kunde.CreditDays > 0 ? kunde.CreditDays : o.kreditt;
+          const n = await post("/api/biz/invoices", { ...body, InvoiceDate: dato, PaymentDueDate: plussDager(dato, dager) });
+          await lagreInfo(g.o, { env: e, kladd: true, fakturaId: n.ID, sum: n.TaxExclusiveAmount, tid, av });
+          res.sendt.push({ navn: g.o.kundeNavn, nr: "", sum: n.TaxExclusiveAmount });
+        } else {
+          const n = await post("/api/biz/orders", { ...body, OrderDate: iDag() });
+          await lagreInfo(g.o, { env: e, id: n.ID, nr: n.OrderNumber, sum: n.TaxExclusiveAmount, tid, av });
+          res.sendt.push({ navn: g.o.kundeNavn, nr: n.OrderNumber, sum: n.TaxExclusiveAmount });
+        }
       } catch (err) { res.feil.push(`${g.o.kundeNavn}: ${err.message}`); }
     }
     return res;
@@ -102,15 +117,24 @@ const Um = (() => {
      (faktura-status 42002 eller høyere, ikke kladd 42001). Koblingen går via fakturalinjenes OrderItemId. */
   async function hentStatus(ordre) {
     if (!(await klar())) return;
-    const sendt = ordre.filter(o => info(o) && info(o).id && (o.status || "ny") !== "fakturert" && !info(o).fakturaNr);
-    const res = { fakturert: [], kladd: [], ikkeOverfort: 0, feil: [] };
+    const sendt = ordre.filter(o => harKobling(o) && (o.status || "ny") !== "fakturert" && !info(o).fakturaNr);
+    const res = { fakturert: [], kladd: [], slettet: [], ikkeOverfort: 0, feil: [] };
     for (const o of sendt) {
       try {
+        let invId;
+        if (info(o).kladd) {
+          invId = info(o).fakturaId;
+          try { await get(`/api/biz/invoices/${invId}?select=ID`); }
+          catch (err) { if (err.svar === undefined || !/ 404/.test(err.message)) throw err;
+            /* Kladden er slettet i Unimicro: fjern koblingen, så ordren kan sendes på nytt. */
+            await lagreInfo(o, null); res.slettet.push(o.kundeNavn); continue; }
+        } else {
         const u = await get(`/api/biz/orders/${info(o).id}?expand=Items&select=ID,StatusCode`);
         const linje = (u.Items || [])[0];
         if (!linje || u.StatusCode < 41003) { res.ikkeOverfort++; continue; }
         const fl = await get(`/api/biz/invoiceitems?filter=${q("OrderItemId eq " + linje.ID)}&select=ID,CustomerInvoiceID`);
-        const invId = fl[0]?.CustomerInvoiceID; if (!invId) { res.ikkeOverfort++; continue; }
+        invId = fl[0]?.CustomerInvoiceID; if (!invId) { res.ikkeOverfort++; continue; }
+        }
         const inv = await get(`/api/biz/invoices/${invId}?select=ID,InvoiceNumber,StatusCode,TaxExclusiveAmount,InvoiceDate`);
         if (inv.StatusCode >= 42002 && inv.InvoiceNumber) {
           const ny = { ...info(o), fakturaId: inv.ID, fakturaNr: inv.InvoiceNumber, fakturaSum: inv.TaxExclusiveAmount, fakturaDato: inv.InvoiceDate };
