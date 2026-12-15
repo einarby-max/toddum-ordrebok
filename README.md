@@ -46,7 +46,7 @@ Appen er en ren nettside uten server. Den publiseres til GitHub Pages hver gang 
 Fanen **Likviditet** viser banksaldo, kassekreditt, kundefakturaer, regninger, skatter og en prognose for de neste 8 ukene for ysteriet og Siljes enk.
 
 - Fanen vises bare for medlemmer av økonomiområdet. Ved oppstart spør appen SharePoint om området; får brukeren «ingen tilgang», vises ikke fanen. Det ligger ingen liste over brukere i koden.
-- Tallene ligger **ikke** i Toddum-området der de ansatte er gjester, men i et eget privat område (`CONFIG.okonomi.sitePath`, standard `/sites/okonomi`) som bare Einar og Silje er medlemmer av. Det er SharePoint som stenger andre ute, ikke bare appen.
+- Tallene ligger **ikke** i Toddum-området der de ansatte er gjester, men i et eget privat område (`CONFIG.okonomi.sitePath`, `/sites/toddumokonomi`) som bare Einar og Silje er medlemmer av. Det er SharePoint som stenger andre ute, ikke bare appen.
 - Filer i mappa `Likviditet` i områdets dokumentbibliotek: `ysteri.json` (øyeblikksbilde fra Unimicro, oppdateres av Claude) og `poster.json` (faste poster og saldoer som føres i appen).
 - Ingen økonomitall ligger i dette kodelageret, som er offentlig.
 
