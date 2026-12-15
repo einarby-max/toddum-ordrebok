@@ -233,8 +233,39 @@ const Store = (() => {
     if(!svar.ok) throw feil(j?.error?.message || svar.statusText, svar.status, j?.error?.code);
     return { url: j.webUrl, id: j.id };
   }
+  /* Økonomiområdet (likviditet): et eget SharePoint-område som bare Einar og Silje har tilgang til.
+     Dataene ligger som JSON-filer i områdets dokumentbibliotek, aldri i Toddum-området der de ansatte er gjester. */
+  async function annetOmrade(sitePath){
+    const C = window.CONFIG || {};
+    const site = await g("GET", `/sites/${C.siteHost}:${sitePath}?$select=id,displayName,webUrl`);
+    return site;
+  }
+  const filSti = sti => sti.split("/").map(encodeURIComponent).join("/");
+  async function hentJson(sid, sti){
+    let it;
+    try { it = await g("GET", `/sites/${sid}/drive/root:/${filSti(sti)}?$select=id,eTag,lastModifiedDateTime,lastModifiedBy,@microsoft.graph.downloadUrl`); }
+    catch(e){ if(e.status === 404) return null; throw e; }
+    const url = it["@microsoft.graph.downloadUrl"];
+    let svar;
+    try { svar = await fetch(url, { cache: "no-store" }); } catch(_) { throw feil("Ingen kontakt med Microsoft 365. Sjekk nettforbindelsen.", 0, "nett"); }
+    if(!svar.ok) throw feil(svar.statusText, svar.status);
+    const data = await svar.json();
+    return { data, etag: it.eTag, endret: it.lastModifiedDateTime, av: it.lastModifiedBy?.user?.displayName || "" };
+  }
+  /* Lagrer JSON. Med etag avvises lagringen (412) hvis noen andre har lagret i mellomtiden. */
+  async function skrivJson(sid, sti, data, etag){
+    const t = await token();
+    const h = { Authorization: "Bearer " + t, "Content-Type": "application/json" };
+    if(etag) h["If-Match"] = etag;
+    let svar;
+    try { svar = await fetch(`https://graph.microsoft.com/v1.0/sites/${sid}/drive/root:/${filSti(sti)}:/content`, { method: "PUT", headers: h, body: JSON.stringify(data, null, 1) }); }
+    catch(_) { throw feil("Ingen kontakt med Microsoft 365. Sjekk nettforbindelsen.", 0, "nett"); }
+    const j = await svar.json().catch(() => null);
+    if(!svar.ok) throw feil(j?.error?.message || svar.statusText, svar.status, j?.error?.code);
+    return { etag: j.eTag, endret: j.lastModifiedDateTime };
+  }
   async function eksporter(){ const [produkter, kunder, ordre, transport] = await Promise.all([hent("produkter"), hent("kunder"), hent("ordre"), hent("transport")]); return { eksportert: new Date().toISOString(), produkter, kunder, ordre, transport }; }
   const harListe = k => !!listeId[k];
 
-  return { init, loggInn, loggUt, opprettLister, hent, lagre, slett, importer, eksporter, harListe, lastOppFil, LISTER };
+  return { init, loggInn, loggUt, opprettLister, hent, lagre, slett, importer, eksporter, harListe, lastOppFil, annetOmrade, hentJson, skrivJson, LISTER };
 })();

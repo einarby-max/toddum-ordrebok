@@ -160,6 +160,9 @@ function render(){
   const u=uke(), m=mandag(S.ukeDato), s=new Date(m); s.setDate(s.getDate()+6);
   $("#weekLbl").innerHTML=`<b>Uke ${u.w}</b><span>${fmtD(m)}–${fmtD(s)}.${s.getFullYear()}</span>`;
   document.querySelectorAll(".tab").forEach(t=>t.setAttribute("aria-selected", String(t.dataset.tab===S.tab)));
+  /* Likviditet vises bare for Einar og Silje (CONFIG.okonomi.tilgang). Dataene er i tillegg sperret i SharePoint. */
+  const lt=$("#tab-likviditet"); if(lt) lt.hidden=!(window.Liq&&Liq.harTilgang());
+  if(S.tab==="likviditet" && !(window.Liq&&Liq.harTilgang())) S.tab="uke";
   const main=$("#main");
   taVarePåUtkast();
   main.classList.toggle("ro", !!S.kunLes);
@@ -171,6 +174,7 @@ function render(){
   else if(S.tab==="transport") main.innerHTML=visTransport();
   else if(S.tab==="prod") main.innerHTML=Prod.vis();
   else if(S.tab==="lager") main.innerHTML=Lager.vis();
+  else if(S.tab==="likviditet") main.innerHTML=window.Liq&&Liq.harTilgang()?Liq.vis():"";
   else main.innerHTML=visProdukter();
   gjenopprettUtkast();
   if(fid){ const el=document.getElementById(fid); if(el && el!==document.activeElement){ if(fval!=null && el.value!==fval && el.dataset.keep!=="0") el.value=fval; el.focus(); try{ if(fsel) el.setSelectionRange(fsel[0],fsel[1]); }catch(_){} } }
@@ -555,6 +559,7 @@ function bindGlobalt(){
     e.preventDefault();
     if(Prod.submit(e.target)) return;
     if(window.Lager && Lager.submit(e.target)) return;
+    if(window.Liq && Liq.submit(e.target)) return;
     if(e.target.id==="pakkForm"){ lagrePakk(e.target); return; }
     if(e.target.id==="kundeForm") lagreKunde(e.target);
     if(e.target.id==="nyttProduktForm") leggTilProdukt();
@@ -567,6 +572,7 @@ function klikk(e){
   const el=e.target.closest("[data-act]"); if(!el) return;
   if(Prod.klikk(el)) return;
   if(window.Lager && Lager.klikk(el)) return;
+  if(window.Liq && Liq.klikk(el)) return;
   const a=el.dataset.act, id=el.dataset.id;
   if(a==="toggle"){ if(e.target.closest("select,input,button:not([data-act=toggle])")) return; S.open.has(id)?S.open.delete(id):S.open.add(id); S.confirmDel=null; render(); }
   else if(a==="nyOrdre") nyOrdre(id);
@@ -630,6 +636,7 @@ function visAntall(a,o,p){ if(!a) return ""; return iDP(o,p) ? String(Math.round
 function endring(e){
   if(Prod.endring(e)) return;
   if(window.Lager && Lager.endring(e)) return;
+  if(window.Liq && Liq.endring(e)) return;
   const t=e.target, a=t.dataset.act, id=t.dataset.id;
   if(t.id==="importFil" && t.files && t.files[0]){
     const fil=t.files[0];

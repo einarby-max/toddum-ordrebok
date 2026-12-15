@@ -4,4 +4,6 @@ window.CONFIG = {
   tenant: "toddum.onmicrosoft.com",
   siteHost: "toddum.sharepoint.com",
   sitePath: "/sites/team",
+  /* Likviditet: vises bare for disse kontoene, og dataene ligger i et eget område som bare de har tilgang til. */
+  okonomi: { sitePath: "/sites/okonomi", mappe: "Likviditet", tilgang: ["einar@toddum.com", "silje@toddum.com"] },
 };
