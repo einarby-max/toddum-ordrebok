@@ -120,7 +120,7 @@ async function lastAlt(){
   S.produkter=normProd(p); S.kunder=k.sort((a,b)=>a.navn.localeCompare(b.navn,"nb")); S.loaded.p=S.loaded.k=true;
   settTransport(t);
   await hentUke();
-  Prod.last(); Lager.last();
+  Prod.last(); Lager.last(); if(window.Liq) Liq.sjekkTilgang();
   if(!S.pollT){ S.pollT=setInterval(poll,20000); document.addEventListener("visibilitychange",()=>{ if(!document.hidden) poll(); }); }
 }
 function settTransport(liste){
@@ -160,7 +160,7 @@ function render(){
   const u=uke(), m=mandag(S.ukeDato), s=new Date(m); s.setDate(s.getDate()+6);
   $("#weekLbl").innerHTML=`<b>Uke ${u.w}</b><span>${fmtD(m)}–${fmtD(s)}.${s.getFullYear()}</span>`;
   document.querySelectorAll(".tab").forEach(t=>t.setAttribute("aria-selected", String(t.dataset.tab===S.tab)));
-  /* Likviditet vises bare for Einar og Silje (CONFIG.okonomi.tilgang). Dataene er i tillegg sperret i SharePoint. */
+  /* Likviditet vises bare for medlemmer av økonomiområdet i SharePoint (Einar og Silje). */
   const lt=$("#tab-likviditet"); if(lt) lt.hidden=!(window.Liq&&Liq.harTilgang());
   if(S.tab==="likviditet" && !(window.Liq&&Liq.harTilgang())) S.tab="uke";
   const main=$("#main");

@@ -1,6 +1,6 @@
 /* Likviditet: banksaldo, kassekreditt, kundefakturaer, kommende betalinger og 8 ukers prognose per selskap.
-   Bare for kontoene i CONFIG.okonomi.tilgang (Einar og Silje). Andre ser ikke fanen, og dataene ligger i et eget
-   SharePoint-område (CONFIG.okonomi.sitePath) som bare de to har tilgang til. Ingen tall ligger i koden.
+   Bare for medlemmer av det private SharePoint-området CONFIG.okonomi.sitePath (Einar og Silje). Andre ser ikke fanen,
+   og SharePoint gir dem ikke dataene. Ingen tall ligger i koden.
    Filer i områdets dokumentbibliotek, mappe CONFIG.okonomi.mappe:
    - ysteri.json  Øyeblikksbilde fra Unimicro (bank, kunder, leverandører, skatter). Oppdateres av Claude.
    - poster.json  Faste og planlagte poster og saldoer som føres for hånd (enk-en til Duett er koblet). Redigeres her. */
@@ -19,10 +19,15 @@ const Liq = (() => {
   const nyId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const tidTekst = iso => { if (!iso) return ""; const d = new Date(iso); return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} kl. ${pad(d.getHours())}.${pad(d.getMinutes())}`; };
 
-  /* Har innlogget bruker lov til å se likviditet? Sjekkes før noe hentes. */
-  function harTilgang() {
-    const e = ((S.bruker && S.bruker.epost) || "").toLowerCase();
-    return !!e && (C().tilgang || []).map(x => x.toLowerCase()).includes(e);
+  /* Tilgangen styres av medlemskapet i økonomiområdet i SharePoint, ikke av en liste i koden (repoet er offentlig).
+     Ved oppstart spør appen bare om området finnes for brukeren. Får brukeren «ingen tilgang», vises ikke fanen. */
+  let tilgang = null;
+  function harTilgang() { return tilgang === true; }
+  async function sjekkTilgang() {
+    if (tilgang !== null || !C().sitePath) return tilgang;
+    try { L().site = await Store.annetOmrade(C().sitePath); tilgang = true; }
+    catch (e) { tilgang = false; }
+    planRender(); return tilgang;
   }
   const sti = f => `${C().mappe || "Likviditet"}/${f}`;
 
@@ -32,6 +37,7 @@ const Liq = (() => {
     l.status = "laster"; planRender();
     try {
       if (!l.site) l.site = await Store.annetOmrade(C().sitePath);
+      tilgang = true;
       const [snap, poster] = await Promise.all([Store.hentJson(l.site.id, sti("ysteri.json")), Store.hentJson(l.site.id, sti("poster.json"))]);
       l.snap = snap ? snap.data : null;
       l.poster = poster ? normPoster(poster.data) : normPoster({});
@@ -251,7 +257,7 @@ const Liq = (() => {
   function klikk(el) {
     const a = el.dataset.act; if (!a || !a.startsWith("liq")) return false;
     const l = L();
-    if (a === "liqLast") { l.status = "ny"; l.site = null; last(true); }
+    if (a === "liqLast") { l.status = "ny"; last(true); }
     else if (a === "liqDetalj") { l.vis[el.dataset.s] = !l.vis[el.dataset.s]; render(); }
     else if (a === "liqPost") { l.skjema = el.dataset.id ? { ...l.poster.poster.find(p => p.id === el.dataset.id) } : {}; render(); }
     else if (a === "liqAvbryt") { S.utkast.delete("liqPostForm|" + (l.skjema?.id || "")); l.skjema = null; render(); }
@@ -284,6 +290,6 @@ const Liq = (() => {
     return false;
   }
 
-  return { harTilgang, last, vis, klikk, endring, submit, _prognose: prognose, _forekomster: forekomster };
+  return { harTilgang, sjekkTilgang, last, vis, klikk, endring, submit, _prognose: prognose, _forekomster: forekomster };
 })();
 window.Liq = Liq;
