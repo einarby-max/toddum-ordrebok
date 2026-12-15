@@ -137,14 +137,48 @@ const Um = (() => {
         }
         const inv = await get(`/api/biz/invoices/${invId}?select=ID,InvoiceNumber,StatusCode,TaxExclusiveAmount,InvoiceDate`);
         if (inv.StatusCode >= 42002 && inv.InvoiceNumber) {
-          const ny = { ...info(o), fakturaId: inv.ID, fakturaNr: inv.InvoiceNumber, fakturaSum: inv.TaxExclusiveAmount, fakturaDato: inv.InvoiceDate };
-          if (env() === "test") await lagreInfo(o, ny); else await lagreOrdre({ ...o, status: "fakturert", unimicro: ny });
+          await settFakturert(o, inv, info(o));
           res.fakturert.push(`${o.kundeNavn} (faktura ${inv.InvoiceNumber})`);
         } else res.kladd.push(o.kundeNavn);
       } catch (err) { res.feil.push(`${o.kundeNavn}: ${err.message}`); }
     }
     return res;
   }
+  async function settFakturert(o, inv, fra) {
+    const ny = { ...(fra || { env: env() }), fakturaId: inv.ID, fakturaNr: inv.InvoiceNumber, fakturaSum: inv.TaxExclusiveAmount, fakturaDato: inv.InvoiceDate };
+    if (env() === "test") await lagreInfo(o, ny); else await lagreOrdre({ ...o, status: "fakturert", unimicro: ny });
+  }
+  /* Kobler fakturaer som er laget direkte i Unimicro (ikke fra ordreboka) mot ukas ordre.
+     kand: [{ o, kundenr, sum }] for ordre som faktureres i Unimicro og ikke er koblet. Ser på fakturerte fakturaer (ikke kladd, ikke kreditnota)
+     med fakturadato fra fra til til. Per kunde: én ordre og én faktura med beløp innenfor 5 % kobles automatisk, ellers kobles den med
+     samme beløp (±1 kr) hvis den er alene om det. Resten blir forslag som brukeren godkjenner. */
+  async function kobleDirekte(kand, fra, til, opptatt) {
+    const res = { koblet: [], forslag: [] };
+    const aktuelle = kand.filter(k => !harKobling(k.o) && (k.o.status || "ny") !== "fakturert");
+    if (!aktuelle.length) return res;
+    const [kunder, inv] = await Promise.all([
+      get(`/api/biz/customers?select=ID,CustomerNumber&top=5000`),
+      get(`/api/biz/invoices?filter=${q(`InvoiceDate ge '${fra}' and InvoiceDate le '${til}' and StatusCode ge 42002`)}&select=ID,InvoiceNumber,CustomerID,TaxExclusiveAmount,InvoiceDate,StatusCode&orderby=InvoiceDate&top=1000`)]);
+    const kundeId = new Map(kunder.map(k => [String(k.CustomerNumber), k.ID]));
+    const brukt = new Set(opptatt.map(String));
+    const ledig = inv.filter(f => f.InvoiceNumber && Number(f.TaxExclusiveAmount) > 0 && !brukt.has(String(f.ID)));
+    const perKunde = new Map(), ferdig = new Set();
+    for (const k of aktuelle) { const id = kundeId.get(String(k.kundenr)); if (!id) continue; if (!perKunde.has(id)) perKunde.set(id, []); perKunde.get(id).push(k); }
+    for (const [id, ord] of perKunde) {
+      let fakt = ledig.filter(f => f.CustomerID === id);
+      const likt = (a, b) => Math.abs(Number(a) - Number(b)) <= 1;
+      for (const k of ord) {
+        if (!fakt.length) break;
+        let treff = null;
+        if (ord.length === 1 && fakt.length === 1 && Math.abs(fakt[0].TaxExclusiveAmount - k.sum) <= Math.max(1, k.sum * 0.05)) treff = fakt[0];
+        else { const s = fakt.filter(f => likt(f.TaxExclusiveAmount, k.sum)); if (s.length === 1 && ord.filter(x => likt(x.sum, k.sum)).length === 1) treff = s[0]; }
+        if (treff) { await settFakturert(k.o, treff, { env: env(), koblet: "auto" }); fakt = fakt.filter(f => f !== treff); brukt.add(String(treff.ID)); ferdig.add(k.o.id); res.koblet.push(`${k.o.kundeNavn} (faktura ${treff.InvoiceNumber})`); }
+      }
+      for (const k of ord) if (!ferdig.has(k.o.id) && fakt.length) res.forslag.push({ id: k.o.id, kundeNavn: k.o.kundeNavn, sum: k.sum, kandidater: fakt.map(f => ({ ID: f.ID, nr: f.InvoiceNumber, sum: f.TaxExclusiveAmount, dato: f.InvoiceDate })) });
+    }
+    return res;
+  }
+  async function koble(o, f) { await settFakturert(o, { ID: f.ID, InvoiceNumber: f.nr, TaxExclusiveAmount: f.sum, InvoiceDate: f.dato }, { env: env(), koblet: "manuell" }); }
   /* Rester fra testing før v31: ordre der testkoblingen ble lagret i SharePoint. */
   const testRester = ordre => ordre.filter(o => o.unimicro && o.unimicro.env === "test");
   async function fjernTestRester(ordre) {
@@ -157,6 +191,6 @@ const Um = (() => {
     return liste.length;
   }
   const visKnapper = () => env() === "prod" || ls.get("um_tester") === "1";
-  return { testRester, fjernTestRester, visKnapper, loggInn, klar, sendUke, hentStatus, env, envNavn: () => ENV[env()].navn, settEnv: v => { if (ENV[v] && v !== env()) { ss.set("um_env", v); ss.del("um_token"); ss.del("um_company"); } }, innlogget: () => !!token(), selskap: () => ss.get("um_companyName") || "" };
+  return { kobleDirekte, koble, harKobling, fakturaIder: ordre => ordre.map(o => info(o) && info(o).fakturaId).filter(Boolean), testRester, fjernTestRester, visKnapper, loggInn, klar, sendUke, hentStatus, env, envNavn: () => ENV[env()].navn, settEnv: v => { if (ENV[v] && v !== env()) { ss.set("um_env", v); ss.del("um_token"); ss.del("um_company"); } }, innlogget: () => !!token(), selskap: () => ss.get("um_companyName") || "" };
 })();
 window.Um = Um;
