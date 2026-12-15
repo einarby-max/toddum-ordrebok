@@ -243,9 +243,10 @@ const Store = (() => {
   const filSti = sti => sti.split("/").map(encodeURIComponent).join("/");
   async function hentJson(sid, sti){
     let it;
-    try { it = await g("GET", `/sites/${sid}/drive/root:/${filSti(sti)}?$select=id,eTag,lastModifiedDateTime,lastModifiedBy,@microsoft.graph.downloadUrl`); }
+    try { it = await g("GET", `/sites/${sid}/drive/root:/${filSti(sti)}`); }
     catch(e){ if(e.status === 404) return null; throw e; }
     const url = it["@microsoft.graph.downloadUrl"];
+    if(!url) throw feil(`Fikk ikke nedlastingsadresse for ${sti}.`, 0, "url");
     let svar;
     try { svar = await fetch(url, { cache: "no-store" }); } catch(_) { throw feil("Ingen kontakt med Microsoft 365. Sjekk nettforbindelsen.", 0, "nett"); }
     if(!svar.ok) throw feil(svar.statusText, svar.status);

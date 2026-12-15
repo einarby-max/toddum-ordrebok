@@ -46,9 +46,7 @@ const Liq = (() => {
     } catch (e) {
       console.warn("Likviditet", e);
       l.status = "feil";
-      l.feil = (e.status === 403 || e.status === 404 || e.status === 401)
-        ? `Fant ikke økonomiområdet (${esc(C().sitePath)}), eller kontoen din har ikke tilgang til det.`
-        : (e.message || String(e));
+      l.feil = `Klarte ikke å hente tallene fra økonomiområdet (${esc(C().sitePath)}): ${esc(e.message || String(e))}${e.status ? ` (kode ${e.status}${e.code ? ", " + esc(e.code) : ""})` : ""}.`;
     }
     planRender();
   }
@@ -153,6 +151,7 @@ const Liq = (() => {
     const l = L();
     if (l.status === "ny") { last(); return `<div class="empty"><h3>Henter likviditet …</h3></div>`; }
     if (l.status === "laster" && !l.poster) return `<div class="empty"><h3>Henter likviditet …</h3></div>`;
+    if (l.status === "feil" && l.site) return `<div class="card form" style="max-width:680px;margin:0 auto"><h3>Likviditet fikk ikke hentet tallene</h3><p>${l.feil}</p><p class="hint">Send gjerne et skjermbilde av denne meldingen til Claude.</p><div class="actions"><button class="btn primary" data-act="liqLast">Prøv igjen</button></div></div>`;
     if (l.status === "feil") return `<div class="card form" style="max-width:680px;margin:0 auto"><h3>Likviditet er ikke satt opp ennå</h3>
       <p>${l.feil}</p>
       <p class="hint">Tallene skal ligge i et eget SharePoint-område som bare Einar og Silje har tilgang til, ikke i Toddum-området der de ansatte er gjester.</p>
