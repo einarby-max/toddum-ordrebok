@@ -69,17 +69,23 @@ const Lager = (() => {
     planRender(); return Promise.all(jobber);
   }
   function angreSendt(o) { const ids = L().rader.filter(r => r.ref === o.id && r.type === "sendt").map(r => r.id); planRender(); return Promise.all(ids.map(slettRad)); }
-  function produksjonInn(y) {
+  /* Kan kalles på nytt når en avsluttet ysting rettes: radene har faste id-er, så de oppdateres i stedet for å føres dobbelt.
+     Varer som er tatt bort fra ystingen, fjernes fra lageret. Står varen allerede i et annet rom, beholdes rommet. */
+  function produksjonInn(y, stille) {
     if (!Store.harListe("lager")) return Promise.resolve();
-    const rom = innRom(), jobber = [];
-    for (const [v, n] of Object.entries(y.produsert || {})) if (tall(n) > 0) jobber.push(skrivRad({ id: `inn-${y.id}-${v}`, dato: y.dato || iDag(), varenr: v, antall: tall(n), rom, type: "produksjon", ref: y.id, lot: y.lot || "", merknad: `Ysting ${dmy(y.dato)}` }));
+    const rom = innRom(), jobber = [], prd = y.produsert || {};
+    for (const [v, n] of Object.entries(prd)) if (tall(n) > 0) { const id = `inn-${y.id}-${v}`, før = L().rader.find(r => r.id === id); jobber.push(skrivRad({ id, dato: y.dato || iDag(), varenr: v, antall: tall(n), rom: før?.rom || rom, type: "produksjon", ref: y.id, lot: y.lot || "", merknad: `Ysting ${dmy(y.dato)}` })); }
+    L().rader.filter(r => r.ref === y.id && r.type === "produksjon" && !(tall(prd[r.varenr]) > 0)).forEach(r => jobber.push(slettRad(r.id)));
+    if (!(tall(y.flote) > 0) && L().rader.some(r => r.id === `fl-${y.id}`)) jobber.push(slettRad(`fl-${y.id}`));
     /* Fløte brukt i ystingen trekkes fra lagervaren som er koblet til fløte. */
     const fl = lagervarer().find(x => x.kobling === "flote");
     if (fl && tall(y.flote) > 0) { const n = Math.round(tall(y.flote) / (tall(fl.perEnhet) || 1) * 100) / 100; jobber.push(skrivRad({ id: `fl-${y.id}`, dato: y.dato || iDag(), varenr: lvKey(fl), antall: -n, rom: fl.rom || "r2", type: "forbruk", ref: y.id, lot: "", merknad: `${nf(tall(y.flote), 1)} l fløte i ysting ${dmy(y.dato)}` })); }
-    return Promise.all(jobber).then(() => { if (jobber.length) toast(`Produksjonen er satt inn i ${romNavn(rom)}${fl && tall(y.flote) > 0 ? `, og fløten er trukket fra ${fl.navn}` : ""}.`); });
+    return Promise.all(jobber).then(() => { if (jobber.length && !stille) toast(`Produksjonen er satt inn i ${romNavn(rom)}${fl && tall(y.flote) > 0 ? `, og fløten er trukket fra ${fl.navn}` : ""}.`); });
   }
   function svinnUt(x, rom) { if (!Store.harListe("lager")) return Promise.resolve(); return skrivRad({ id: `sv-${x.id}`, dato: x.dato, varenr: x.varenr, antall: -tall(x.antall), rom: rom || "r1", type: "svinn", ref: x.id, lot: x.lot || "", merknad: x.arsak || "" }); }
   function slettRef(id) { return slettRad(id); }
+  /* Når en ysting slettes, fjernes produksjonen og fløteforbruket den førte på lageret. */
+  function slettYsting(id) { const ids = L().rader.filter(r => r.ref === id && (r.type === "produksjon" || r.type === "forbruk")).map(r => r.id); planRender(); return Promise.all(ids.map(slettRad)); }
   function romValg(valgt) { return romIds().map(r => `<option value="${r}" ${r === valgt ? "selected" : ""}>${esc(romNavn(r))}</option>`).join(""); }
 
   /* ---------- visning ---------- */
@@ -260,6 +266,6 @@ const Lager = (() => {
     return false;
   }
 
-  return { last, poll, vis, klikk, endring, submit, registrerSendt, angreSendt, produksjonInn, svinnUt, slettRef, romValg, romNavn, innRom };
+  return { last, poll, vis, klikk, endring, submit, registrerSendt, angreSendt, produksjonInn, slettYsting, svinnUt, slettRef, romValg, romNavn, innRom };
 })();
 window.Lager = Lager;

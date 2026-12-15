@@ -86,7 +86,7 @@ const Prod = (() => {
   function beregn(y) {
     const s = sats(), prd = y.produsert || {};
     const melk = tall(y.melkLiter), flote = tall(y.flote), min = minutter(y), pers = Math.max(1, tall(y.personer) || 1);
-    const timer = min / 60 * pers;
+    const timer = min / 60 * pers + arr(y.bearbeidet).reduce((s, x) => s + tall(x.min), 0) / 60;
     let emb = 0, kg = 0, verdi = 0, modell = 0, enh = 0;
     Object.entries(prd).forEach(([v, n]) => { n = tall(n); if (!n) return; const p = prod(v); enh += n; emb += n * (s.emb[v] || 0); kg += kgNetto(n, p); verdi += n * (p?.pris || 0); modell += n * (s.modell[v] || 0); });
     const pris = melk ? spotPris(y) : 0;
@@ -106,11 +106,15 @@ const Prod = (() => {
   /* ---------- lagring ---------- */
   function lagreYsting(y, straks) {
     const p = P(); y.endret = nå(); p.edit = y;
-    const i = p.ystinger.findIndex(x => x.id === y.id); if (i >= 0) p.ystinger[i] = y; else p.ystinger.push(y);
+    const i = p.ystinger.findIndex(x => x.id === y.id), før = i >= 0 ? p.ystinger[i] : null; if (i >= 0) p.ystinger[i] = y; else p.ystinger.push(y);
+    /* Rettes en ysting som allerede er avsluttet, oppdateres lageret også (samme rader, ingen dobbeltføring). */
+    if (window.Lager && før && før.status === "ferdig" && y.status === "ferdig") { clearTimeout(p.lagerT); p.lagerT = setTimeout(() => { const n = p.ystinger.find(x => x.id === y.id); if (n && n.status === "ferdig") Lager.produksjonInn(n, true).catch(() => {}); }, 2500); }
+    /* Venter en annen ysting på å bli lagret, lagres den først, så ingenting går tapt når man bytter ysting. */
+    if (p.lagrerT && p.lagrerFn && p.lagrerId !== y.id) { clearTimeout(p.lagrerT); p.lagrerFn(); }
     clearTimeout(p.lagrerT);
-    const gjør = () => { p.lagrerT = null; const { id, ...d } = y; return skriv("ysting/" + id, d).catch(feilLagring); };
+    const gjør = () => { p.lagrerT = null; p.lagrerFn = null; const { id, ...d } = y; return skriv("ysting/" + id, d).catch(feilLagring); };
     if (straks) return gjør();
-    p.lagrerT = setTimeout(gjør, 700); return Promise.resolve();
+    p.lagrerId = y.id; p.lagrerFn = gjør; p.lagrerT = setTimeout(gjør, 700); return Promise.resolve();
   }
   function lagreMelk(m) { const p = P(); const i = p.melk.findIndex(x => x.id === m.id); if (i >= 0) p.melk[i] = m; else p.melk.push(m); const { id, ...d } = m; return skriv("melk/" + id, d).catch(e => { feilLagring(e); throw e; }); }
   function nyYsting() {
@@ -126,10 +130,10 @@ const Prod = (() => {
   function vis() {
     const p = P(); if (!p.loaded) { last(); return `<div class="empty"><h3>Henter produksjonsdata …</h3></div>`; }
     const fane = (k, l) => `<button class="btn ${p.pv === k ? "primary" : ""}" data-act="prVis" data-v="${k}">${l}</button>`;
-    const meny = `<div class="toolbar">${fane("oversikt", "Oversikt")}${fane("melk", "Hent melk")}${fane("ysting", p.edit ? "Ysting" : "Ny ysting")}${fane("svinn", "Svinn")}${fane("dash", "Dashbord")}${fane("temp", "Kjølerom")}${fane("satser", "Satser")}</div>`;
+    const meny = `<div class="toolbar">${fane("oversikt", "Oversikt")}${fane("melk", "Hent melk")}${fane("ysting", p.edit ? "Ysting" : "Ny ysting")}${fane("dato", "Per dato")}${fane("svinn", "Svinn")}${fane("dash", "Dashbord")}${fane("temp", "Kjølerom")}${fane("satser", "Satser")}</div>`;
     const tilg = p.feilTilgang ? `<p class="notice"><b>Ikke lagret.</b> Kontoen din har ikke skrivetilgang til produksjonslistene i SharePoint. Be Einar eller Silje gi deg tilgang.</p>` : "";
     let h = "";
-    if (p.pv === "melk") h = visMelk(); else if (p.pv === "ysting") h = visYsting(); else if (p.pv === "temp") h = visTemp(); else if (p.pv === "satser") h = visSatser(); else if (p.pv === "svinn") h = visSvinn(); else if (p.pv === "dash") h = visDashbord(); else h = visOversikt();
+    if (p.pv === "melk") h = visMelk(); else if (p.pv === "ysting") h = visYsting(); else if (p.pv === "temp") h = visTemp(); else if (p.pv === "satser") h = visSatser(); else if (p.pv === "svinn") h = visSvinn(); else if (p.pv === "dash") h = visDashbord(); else if (p.pv === "dato") h = visPerDato(); else h = visOversikt();
     return `<h2>Produksjon</h2>${meny}${tilg}${h}`;
   }
 
@@ -148,6 +152,7 @@ const Prod = (() => {
     <div class="toolbar">
       <button class="btn primary lagre" data-act="prVis" data-v="melk">Hent melk</button>
       <button class="btn primary lagre" data-act="prNy">${iDagN ? `Start ysting nr. ${iDagN + 1} i dag` : "Start ny ysting"}</button>
+      <button class="btn" data-act="prVelgDag" data-d="${iDag()}">Se og rett en tidligere dag</button>
     </div>
     ${åp.length ? `<div class="card form"><h3>Ystinger som ikke er avsluttet</h3>${åp.map(y => `<div class="actions"><button class="btn ${y.dato === idag ? "primary" : ""}" data-act="prApne" data-id="${esc(y.id)}">Fortsett ${esc(navnY(y))}</button>${y.dato < idag ? `<span class="hint" style="color:var(--warn)">Fra en tidligere dag – avslutt den når den er ferdig, så dagens registreringer ikke havner her.</span>` : `<span class="hint">I dag · lot ${esc(y.lot)}</span>`}</div>`).join("")}</div>` : ""}
     ${ml.length ? `<p class="notice"><b>Melk klar i ysteriet:</b> ${ml.map(m => `${nf(tall(m.liter))} l (${esc(datoKl(m.tid))}, ${nf(tall(m.temp), 1)} °C)`).join(" · ")}. Den kobles til neste ysting.</p>` : ""}
@@ -164,7 +169,7 @@ const Prod = (() => {
         ${sisteTemp ? `${tempGraf(tempPunkter(7), 7, 160)}<p class="hint">Siste logg: ${esc(dmyLang((sisteTemp.til || "").slice(0, 10)))} · høyeste ${nf(tall(sisteTemp.max), 1)} °C · ${nf(tall(sisteTemp.over))} målinger over ${nf(sats().tempGrense)} °C</p>` : `<p class="hint">Ingen temperaturlogg lastet opp ennå. Gå til «Kjølerom» og last opp fila fra USB-loggeren.</p>`}
       </div>
     </div>
-    <h3 style="font-family:var(--f-display);font-weight:400;margin:18px 0 8px">Siste ystinger</h3>
+    <h3 style="font-family:var(--f-display);font-weight:400;margin:18px 0 8px">Siste ystinger</h3><p class="hint" style="margin-top:0">Trykk på en rad for å åpne ystingen og rette det som er registrert, også når den er avsluttet. Eldre dager finner du under «Per dato».</p>
     ${siste.length ? `<div class="tablewrap"><table class="grid"><thead><tr><th>Dato</th><th>Ost</th><th>Lot</th><th class="n">Melk (l)</th><th class="n">Timer</th><th class="n">Kg ost</th><th class="n">Kg/100 l</th><th class="n">Kost</th><th class="n">Kr/kg</th><th class="n">DB</th><th>Status</th></tr></thead><tbody>
     ${siste.map(y => { const b = beregn(y); return `<tr data-act="prApne" data-id="${esc(y.id)}" style="cursor:pointer"><td>${esc(dmy(y.dato))}${batchNr(y) > 1 ? ` <span class="hint">#${batchNr(y)}</span>` : ""}</td><td>${esc(y.osteType || "")}</td><td>${esc(y.lot)}</td><td class="n">${nf(b.melk)}</td><td class="n">${nf(b.timer, 1)}</td><td class="n">${nf(b.kg, 1)}</td><td class="n">${b.melk ? nf(b.utbytte, 1) : "–"}</td><td class="n">${nf(Math.round(b.k.sum))}</td><td class="n">${b.kg ? nf(Math.round(b.perKg)) : "–"}</td><td class="n">${b.verdi ? nf(b.dbPst * 100) + " %" : "–"}</td><td><span class="pill ${y.status === "ferdig" ? "st-sendt" : "st-produsert"}">${y.status === "ferdig" ? "Ferdig" : "Pågår"}</span></td></tr>`; }).join("")}
     </tbody></table></div>` : `<div class="empty"><h3>Ingen ystinger registrert ennå</h3>Trykk «Start ny ysting» når dere begynner.</div>`}`;
@@ -204,6 +209,69 @@ const Prod = (() => {
       ${kilder.some(z => restUt(z) > 0.05) ? `<div class="row"><label class="f">Fra ysting<select class="txt" id="pi-fra">${kilder.filter(z => restUt(z) > 0.05).map(z => `<option value="${esc(z.id)}">${esc(dmy(z.dato))} · lot ${esc(z.lot)} · ${nf(restUt(z), 1)} kg igjen</option>`).join("")}</select></label>
         <label class="f">Kg brukt i dag<input class="txt" id="pi-kg" inputmode="decimal"></label></div>
         <div class="actions"><button type="button" class="btn" data-act="prLeggInn">Bruk ostemasse fra tidligere ysting</button></div>` : ""}`;
+  }
+
+  /* Bearbeiding senere: ost fra denne ystingen gjøres om til et annet produkt en annen dag (f.eks. kuttet til revet mozzarella).
+     Føres på ystingen osten kom fra, så lot og kostnad følger osten, og dagens ysting ikke blandes inn. */
+  function visBearbeid(y) {
+    const p = P(), liste = arr(y.bearbeidet), prd = y.produsert || {};
+    const varer = prodSort().filter(x => x.gruppe !== "Melk"), fra = varer.filter(x => tall(prd[x.varenr]) > 0);
+    const navn = v => esc(prod(v)?.kort || v);
+    return `<h4>6. Bearbeidet senere</h4>
+      <p class="hint">Bearbeider dere ost fra denne ystingen en annen dag, for eksempel kutter den til revet mozzarella, registrerer dere det her og ikke på dagens ysting. Da beholder osten lot og kostnad herfra, og dagene blandes ikke. Velg hva som ble tatt av det som er produsert, og hva det ble til. Antall produsert under punkt 5 rettes automatisk.</p>
+      ${liste.length ? `<div class="tablewrap"><table class="grid"><thead><tr><th>Dato</th><th>Tatt av</th><th>Ble til</th><th class="n">Min.</th><th>Av</th><th></th></tr></thead><tbody>${liste.map((x, i) => `<tr><td>${esc(dmy(x.dato))}</td><td>${x.fra ? `${nf(tall(x.fraAnt))} × ${navn(x.fra)}` : "ostemasse"}</td><td>${nf(tall(x.tilAnt))} × ${navn(x.til)}${x.merknad ? `<div class="hint">${esc(x.merknad)}</div>` : ""}</td><td class="n">${tall(x.min) ? nf(tall(x.min)) : ""}</td><td class="hint">${esc(x.av || "")}</td><td><button type="button" class="btn sm ghost danger" data-act="prSlettBearb" data-i="${i}" aria-label="Angre">✕</button></td></tr>`).join("")}</tbody></table></div>` : ""}
+      <div class="row">
+        <label class="f">Dato<input type="date" class="txt" id="pb-dato" value="${esc(p.pbDato || iDag())}"></label>
+        <label class="f">Tatt av<select class="txt" id="pb-fra"><option value="">Ostemasse (ikke registrert som produkt)</option>${fra.map(x => `<option value="${esc(x.varenr)}" ${p.pbFra === x.varenr ? "selected" : ""}>${esc(x.kort)} (${nf(tall(prd[x.varenr]))} registrert)</option>`).join("")}</select></label>
+        <label class="f">Antall tatt<input class="txt" id="pb-fraAnt" inputmode="decimal" value="${esc(p.pbFraAnt || "")}"></label>
+        <label class="f">Ble til<select class="txt" id="pb-til">${varer.map(x => `<option value="${esc(x.varenr)}" ${p.pbTil === x.varenr ? "selected" : ""}>${esc(x.kort)}</option>`).join("")}</select></label>
+        <label class="f">Antall<input class="txt" id="pb-tilAnt" inputmode="decimal" value="${esc(p.pbTilAnt || "")}"></label>
+        <label class="f">Arbeid (min totalt)<input class="txt" id="pb-min" inputmode="numeric" value="${esc(p.pbMin || "")}" placeholder="valgfritt"></label>
+      </div>
+      <label class="f">Merknad<input class="txt" id="pb-merk" value="${esc(p.pbMerk || "")}" placeholder="f.eks. 25 kg kuttet til revet"></label>
+      <div class="actions"><button type="button" class="btn" data-act="prBearbeid">Registrer bearbeiding</button></div>`;
+  }
+  function bearbeid() {
+    const p = P(), y = p.edit; if (!y) return;
+    const fra = $("#pb-fra")?.value || "", fraAnt = tall($("#pb-fraAnt")?.value), til = $("#pb-til")?.value, tilAnt = tall($("#pb-tilAnt")?.value);
+    if (!til || !(tilAnt > 0)) { toast("Skriv hva osten ble til og hvor mange."); return; }
+    if (fra && !(fraAnt > 0)) { toast("Skriv hvor mange som ble tatt av " + (prod(fra)?.kort || fra) + "."); return; }
+    if (fra && fraAnt > tall((y.produsert || {})[fra]) + 1e-9) { toast(`Det er bare registrert ${nf(tall((y.produsert || {})[fra]))} ${prod(fra)?.kort || fra} på denne ystingen.`); return; }
+    const x = { id: nyId("bearb"), dato: $("#pb-dato")?.value || iDag(), fra, fraAnt: fra ? fraAnt : 0, til, tilAnt, min: Math.round(tall($("#pb-min")?.value)), merknad: ($("#pb-merk")?.value || "").trim(), av: brukerNavn(), tid: nå() };
+    endreY(n => { const pr = { ...(n.produsert || {}) }; if (fra) { const r = tall(pr[fra]) - fraAnt; if (r > 0) pr[fra] = r; else delete pr[fra]; } pr[til] = tall(pr[til]) + tilAnt; n.produsert = pr; n.bearbeidet = [...arr(n.bearbeidet), x]; });
+    p.pbFra = ""; p.pbFraAnt = ""; p.pbTilAnt = ""; p.pbMin = ""; p.pbMerk = "";
+    toast(`✓ ${nf(tilAnt)} × ${prod(til)?.kort || til} er registrert på lot ${y.lot}.`);
+  }
+  function angreBearbeid(i) {
+    endreY(n => { const x = arr(n.bearbeidet)[i]; if (!x) return; const pr = { ...(n.produsert || {}) }; const r = tall(pr[x.til]) - tall(x.tilAnt); if (r > 0) pr[x.til] = r; else delete pr[x.til]; if (x.fra) pr[x.fra] = tall(pr[x.fra]) + tall(x.fraAnt); n.produsert = pr; n.bearbeidet = arr(n.bearbeidet).filter((_, j) => j !== i); });
+    toast("Bearbeidingen er angret, og antallene er satt tilbake.");
+  }
+
+  /* Produksjon per dato: åpne en tidligere dag, se hva som er registrert, og fyll inn eller rett. */
+  function visPerDato() {
+    const p = P(), d = p.datoValg || iDag(), idag = iDag();
+    const dagens = p.ystinger.filter(y => y.dato === d).sort((a, b) => batchNr(a) - batchNr(b));
+    const fra60 = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
+    const dager = {}; p.ystinger.filter(y => y.dato && y.dato >= fra60).forEach(y => dager[y.dato] = (dager[y.dato] || 0) + 1);
+    const dagListe = Object.keys(dager).sort().reverse();
+    const kort = y => { const b = beregn(y), prd = Object.entries(y.produsert || {}).filter(([, n]) => tall(n) > 0);
+      return `<div class="card form"><div class="thead"><h3>${esc(navnY(y))} · lot ${esc(y.lot)}</h3><span class="pill ${y.status === "ferdig" ? "st-sendt" : "st-produsert"}">${y.status === "ferdig" ? "Ferdig" : "Pågår"}</span></div>
+        <p class="hint">${nf(b.melk)} l melk · ${nf(b.timer, 1)} timer · ${nf(b.kg, 1)} kg ost${y.ystetAv ? ` · ystet av ${esc(y.ystetAv)}` : ""}</p>
+        ${prd.length ? `<div class="tablewrap"><table class="grid"><thead><tr><th>Produsert</th><th class="n">Antall</th><th class="n">Kg</th></tr></thead><tbody>${prd.map(([v, n]) => { const x = prod(v); return `<tr><td>${esc(x?.kort || v)}</td><td class="n">${nf(tall(n))} ${esc(enhetNavn(x, tall(n)))}</td><td class="n">${nf(kgNetto(tall(n), x), 1)}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="hint">Ingenting registrert som produsert ennå.</p>`}
+        ${arr(y.bearbeidet).length ? `<p class="hint">Bearbeidet senere: ${arr(y.bearbeidet).map(x => `${esc(dmy(x.dato))} ${nf(tall(x.tilAnt))} × ${esc(prod(x.til)?.kort || x.til)}`).join(" · ")}</p>` : ""}
+        <div class="actions"><button class="btn primary" data-act="prApne" data-id="${esc(y.id)}">Åpne og rett</button></div></div>`; };
+    return `<div class="card form"><h3>Produksjon per dato</h3>
+      <div class="actions"><button class="btn" data-act="prDag" data-d="-1" aria-label="Dagen før">←</button><input type="date" class="txt" id="pd-dato" value="${esc(d)}" max="${idag}" style="width:auto"><button class="btn" data-act="prDag" data-d="1" aria-label="Dagen etter" ${d >= idag ? "disabled" : ""}>→</button>${d !== idag ? `<button class="btn ghost" data-act="prVelgDag" data-d="${idag}">I dag</button>` : ""}</div>
+      <p class="hint">Velg en dag for å se alle ystingene den dagen. Trykk «Åpne og rett» for å legge til det som mangler eller rette antall, også når ystingen er avsluttet.</p></div>
+    ${dagens.length ? dagens.map(kort).join("") : `<div class="empty"><h3>Ingen ysting registrert ${esc(dmyLang(d))}</h3>Ble det ystet denne dagen uten at det ble registrert, kan dere legge det inn nå.</div>`}
+    <div class="actions"><button class="btn" data-act="prNyDato" data-d="${esc(d)}">${dagens.length ? `Legg til ysting nr. ${dagens.length + 1} ${esc(dmy(d))}` : `Registrer ysting for ${esc(dmy(d))}`}</button></div>
+    ${dagListe.length ? `<h3 style="font-family:var(--f-display);font-weight:400;margin:18px 0 8px">Dager med produksjon siste 60 dager</h3><div class="actions">${dagListe.map(x => `<button class="btn sm ${x === d ? "primary" : ""}" data-act="prVelgDag" data-d="${x}">${esc(dmy(x))}${dager[x] > 1 ? ` (${dager[x]})` : ""}</button>`).join("")}</div>` : ""}`;
+  }
+  function nyYstingDato(d) {
+    if (!d) return; const nr = P().ystinger.filter(z => z.dato === d).reduce((m, z) => Math.max(m, batchNr(z)), 0) + 1;
+    const y = { id: nyId("ysting"), dato: d, uke: isoUke(new Date(d + "T12:00")).key, batchNr: nr, lot: lotFor(d, nr), status: "pågår", melkLiter: 0, melkIds: [], flote: 0, tid: [], personer: 2, minutter: 0, minutterManuelt: false, kontroller: [], produsert: {}, esker: 0, svinnKg: 0, merknad: "", registrertAv: brukerNavn(), ystetAv: "", osteType: "", logg: {}, bearbeidet: [] };
+    P().pv = "ysting"; lagreYsting(y, true); render(); window.scrollTo(0, 0);
+    toast(`Ny ysting for ${dmy(d)} er opprettet. Fyll inn melk, tid og produsert.`);
   }
 
   function visSvinn() {
@@ -303,6 +371,7 @@ const Prod = (() => {
     return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Strømpris i dag">${g}</svg><p class="hint">Gul = nå. Billigste time i dag: ${(() => { const m = raw.reduce((a, x) => x.NOK_per_kWh < a.NOK_per_kWh ? x : a); const t = new Date(m.time_start); return `kl. ${pad(t.getHours())}.${pad(t.getMinutes())} (${nf(m.NOK_per_kWh, 2)} kr)`; })()}</p>`;
   }
 
+  const lokalDato = d => lokalTid(d).slice(0, 10);
   function lokalTid(d) { const z = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; }
   function visMelk() {
     const p = P(), siste = [...p.melk].sort((a, b) => (b.tid || "").localeCompare(a.tid || "")).slice(0, 10);
@@ -345,6 +414,7 @@ const Prod = (() => {
     return `<form class="card form" id="prYstForm" data-id="${esc(y.id)}">
       <div class="thead"><h3>Ysting ${esc(navnY(y))} · lot ${esc(y.lot)}</h3><span class="pill ${ro ? "st-sendt" : "st-produsert"}">${ro ? "Ferdig" : "Pågår"}</span></div>
       ${!ro && y.dato < iDag() ? `<p class="notice">Denne ystingen er fra <b>${esc(dmyLang(y.dato))}</b>. Registrerer du for i dag, gå tilbake og trykk «Start ny ysting».</p>` : ""}
+      ${ro ? `<p class="notice">Ystingen er avsluttet, men alt kan fortsatt rettes, for eksempel antall produsert under punkt 5. Endringene lagres med en gang, og lageret oppdateres.</p>` : ""}
       ${visFeilDag(y)}
       ${!ro && ledigMelk().length ? `<p class="notice">${nf(ledigMelk().reduce((s, m) => s + tall(m.liter), 0))} liter melk er registrert, men ikke koblet til noen ysting. <button type="button" class="btn sm" data-act="prKobleMelk">Koble til denne ystingen</button></p>` : ""}
       <h4>1. Melk og råvarer</h4>
@@ -389,6 +459,7 @@ const Prod = (() => {
         <label class="f">Svinn under produksjon (kg)<input class="txt" id="py-svinnKg" data-pf="svinnKg" inputmode="decimal" value="${esc(y.svinnKg || "")}"></label>
       </div>
       <label class="f">Merknad<textarea class="txt" id="py-merknad" data-pf="merknad" rows="2">${esc(y.merknad || "")}</textarea></label>
+      ${visBearbeid(y)}
       <h4>Kostnad for denne ystingen</h4>
       <div class="tablewrap"><table class="grid"><tbody>
         <tr><td>Melk ${nf(b.melk)} l × ${nf(s.melkKrL, 2)} kr</td><td class="n">${kr(b.k.melk)}</td></tr>
@@ -399,7 +470,7 @@ const Prod = (() => {
         ${b.k.ut ? `<tr><td>Ostemasse spart til senere (${nf(tall(y.overfortUtKg), 1)} kg)</td><td class="n">${kr(b.k.ut)}</td></tr>` : ""}
         ${b.k.inn ? `<tr><td>Ostemasse fra tidligere ysting</td><td class="n">${kr(b.k.inn)}</td></tr>` : ""}
         <tr><td>Emballasje (${nf(b.enh)} enheter)</td><td class="n">${kr(b.k.emb)}</td></tr>
-        <tr><td>Arbeid ${nf(b.timer, 1)} t × ${nf(s.timeKr, 0)} kr</td><td class="n">${kr(b.k.arbeid)}</td></tr>
+        <tr><td>Arbeid ${nf(b.timer, 1)} t × ${nf(s.timeKr, 0)} kr${arr(y.bearbeidet).some(x => tall(x.min)) ? " (med bearbeiding senere)" : ""}</td><td class="n">${kr(b.k.arbeid)}</td></tr>
       </tbody><tfoot>
         <tr><td>Sum kostnad · ${nf(b.kg, 1)} kg ost${b.melk ? ` · ${nf(b.utbytte, 1)} kg ${b.utbytteOm ? "ostemasse" : "ost"}/100 l` : ""}</td><td class="n">${kr(b.k.sum)}${b.kg ? ` <span class="hint">(${nf(b.perKg)} kr/kg)</span>` : ""}</td></tr>
         <tr><td>Salgsverdi til listepris</td><td class="n">${kr(b.verdi)}</td></tr>
@@ -560,6 +631,11 @@ const Prod = (() => {
     else if (a === "prKobleMelk") { const ml = ledigMelk(); if (!ml.length || !p.edit) return true; const id = p.edit.id; endreY(y => { y.melkIds = [...arr(y.melkIds), ...ml.map(m => m.id)]; y.melkLiter = tall(y.melkLiter) + ml.reduce((s, m) => s + tall(m.liter), 0); }); ml.forEach(m => lagreMelk({ ...m, ystingId: id }).catch(() => {})); }
     else if (a === "prFlyttK") flyttKontroller(el.dataset.d, el.dataset.til);
     else if (a === "prNy") nyYsting();
+    else if (a === "prNyDato") nyYstingDato(el.dataset.d);
+    else if (a === "prVelgDag") { p.datoValg = el.dataset.d; p.pv = "dato"; render(); }
+    else if (a === "prDag") { const d = new Date((p.datoValg || iDag()) + "T12:00"); d.setDate(d.getDate() + Number(el.dataset.d)); const v = lokalDato(d); if (v <= iDag()) { p.datoValg = v; render(); } }
+    else if (a === "prBearbeid") bearbeid();
+    else if (a === "prSlettBearb") angreBearbeid(+el.dataset.i);
     else if (a === "prApne") { p.edit = p.ystinger.find(y => y.id === el.dataset.id) || null; p.pv = "ysting"; render(); window.scrollTo(0, 0); }
     else if (a === "prLukk") { p.edit = null; p.pv = "oversikt"; render(); }
     else if (a === "prStart") endreY(y => { y.tid = [...arr(y.tid), { fra: nå() }]; y.minutterManuelt = false; });
@@ -569,7 +645,7 @@ const Prod = (() => {
     else if (a === "prPluss" || a === "prMinus") { const v = el.dataset.v; endreY(y => { const pr = { ...(y.produsert || {}) }; const n = Math.max(0, tall(pr[v]) + (a === "prPluss" ? 1 : -1)); if (n) pr[v] = n; else delete pr[v]; y.produsert = pr; }); }
     else if (a === "prFerdig") { const y = P().edit; if (!y) return true; if (!Object.keys(y.produsert || {}).length) { toast("Registrer hva som er produsert før ystingen avsluttes."); return true; } const n = { ...y, status: "ferdig", tid: arr(y.tid).map(t => t.til ? t : { ...t, til: nå() }) }; if (tall(n.melkLiter) && !(tall(n.strompris) > 0) && P().spot[n.dato] > 0) n.strompris = Math.round(P().spot[n.dato] * 10000) / 10000; n.minutter = minutter(n); lagreYsting(n, true).then(() => { toast(`✓ Ystingen ${dmy(n.dato)} er lagret. Lot ${n.lot}.`); if (window.Lager) setTimeout(() => Lager.produksjonInn(n), 1500); }); p.edit = null; p.pv = "oversikt"; render(); }
     else if (a === "prGjenapne") endreY(y => { y.status = "pågår"; });
-    else if (a === "prSlett") { const y = p.edit; if (!y) return true; if (p.bekreftSlett === y.id) { p.bekreftSlett = null; p.ystinger = p.ystinger.filter(x => x.id !== y.id); p.melk.filter(m => m.ystingId === y.id).forEach(m => lagreMelk({ ...m, ystingId: "" }).catch(() => {})); p.edit = null; p.pv = "oversikt"; clearTimeout(p.lagrerT); p.lagrerT = null; skriv("ysting/" + y.id, null).then(() => toast("Ystingen er slettet.")).catch(feilLagring); render(); } else { p.bekreftSlett = y.id; render(); setTimeout(() => { if (p.bekreftSlett === y.id) { p.bekreftSlett = null; render(); } }, 4000); } }
+    else if (a === "prSlett") { const y = p.edit; if (!y) return true; if (p.bekreftSlett === y.id) { p.bekreftSlett = null; p.ystinger = p.ystinger.filter(x => x.id !== y.id); p.melk.filter(m => m.ystingId === y.id).forEach(m => lagreMelk({ ...m, ystingId: "" }).catch(() => {})); p.edit = null; p.pv = "oversikt"; clearTimeout(p.lagrerT); p.lagrerT = null; skriv("ysting/" + y.id, null).then(() => { toast("Ystingen er slettet."); if (window.Lager && Lager.slettYsting) Lager.slettYsting(y.id).catch(() => {}); }).catch(feilLagring); render(); } else { p.bekreftSlett = y.id; render(); setTimeout(() => { if (p.bekreftSlett === y.id) { p.bekreftSlett = null; render(); } }, 4000); } }
     else if (a === "prTempDager") { p.tempValg = +el.dataset.v; render(); }
     else if (a === "prTempLagre") { el.disabled = true; lagreTemp(); }
     else if (a === "prTempAvbryt") { p.tempForslag = null; render(); }
@@ -585,6 +661,8 @@ const Prod = (() => {
     if (t.dataset.prfoto && t.files && t.files[0]) { const f = t.files[0];
       if (t.dataset.prfoto === "2" && f.lastModified && Date.now() - f.lastModified < 5 * 864e5) { p.melkTid = lokalTid(new Date(f.lastModified)); const el = document.getElementById("prMelkTid"); if (el) el.value = p.melkTid; } krympBilde(f).then(b => { p.melkBilde = b; if (p.melkBildeUrl) URL.revokeObjectURL(p.melkBildeUrl); p.melkBildeUrl = URL.createObjectURL(b); render(); }).catch(() => { p.melkBilde = f; p.melkBildeUrl = URL.createObjectURL(f); render(); }); return true; }
     if (t.id === "prTempFil" && t.files && t.files[0]) { const f = t.files[0]; t.value = ""; lesLoggfil(f).catch(err => toast("Klarte ikke å lese loggfila: " + (err.message || err))); return true; }
+    if (t.id === "pd-dato") { if (t.value) { p.datoValg = t.value > iDag() ? iDag() : t.value; render(); } return true; }
+    if (t.id && t.id.startsWith("pb-")) { const k = { "pb-dato": "pbDato", "pb-fra": "pbFra", "pb-fraAnt": "pbFraAnt", "pb-til": "pbTil", "pb-tilAnt": "pbTilAnt", "pb-min": "pbMin", "pb-merk": "pbMerk" }[t.id]; if (k) p[k] = t.value; return true; }
     if (t.id === "pk-type") { p.kType = t.value; return true; }
     if (t.id === "pk-verdi") { p.kVerdi = t.value; return true; }
     if (t.id === "pk-merk") { p.kMerk = t.value; return true; }

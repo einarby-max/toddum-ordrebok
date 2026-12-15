@@ -19,7 +19,7 @@ const Store = (() => {
       ["dato",T],["uke",T],["lot",T],["status",T],["melkLiter",N],["melkIds",J],["flote",N],["tid",J],["personer",N],["minutter",N],["minutterManuelt",B],
       ["kontroller",J],["produsert",J],["esker",N],["svinnKg",N],["merknad",M],["registrertAv",T],["endret",T],
       ["ostemasseKg",N],["overfortUtKg",N],["overfortInn",J],["vannStart",N],["vannSlutt",N],["strompris",N],
-      ["batchNr",N,{ny:true}],["osteType",T,{ny:true}],["ystetAv",T,{ny:true}],["startTemp",T,{ny:true}],["varmeElementer",T,{ny:true}],["tempVarmeAv",T,{ny:true}],["logg",J,{ny:true}] ], reserve: "produsert" },
+      ["batchNr",N,{ny:true}],["osteType",T,{ny:true}],["ystetAv",T,{ny:true}],["startTemp",T,{ny:true}],["varmeElementer",T,{ny:true}],["tempVarmeAv",T,{ny:true}],["logg",J,{ny:true}],["bearbeidet",J,{ny:true}] ], reserve: "produsert" },
     svinn: { navn: "Ordrebok Svinn", nokkel: "id", valgfri: true, kol: [
       ["dato",T],["varenr",T],["antall",N],["arsak",T],["lot",T],["merknad",M],["av",T] ] },
     temperatur: { navn: "Ordrebok Temperatur", nokkel: "id", valgfri: true, kol: [
