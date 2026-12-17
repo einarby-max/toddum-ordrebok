@@ -5,5 +5,5 @@ window.CONFIG = {
   siteHost: "toddum.sharepoint.com",
   sitePath: "/sites/team",
   /* Likviditet: vises bare for medlemmer av dette private området (Einar og Silje). */
-  okonomi: { sitePath: "/sites/toddumokonomi", mappe: "Likviditet" },
+  okonomi: { sitePath: "/sites/okonomi", mappe: "Eiendom og finansiering/Likviditet" },
 };
