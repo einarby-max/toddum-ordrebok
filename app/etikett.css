@@ -1,0 +1,146 @@
+/* Etiketter i mm. Samme mål som i det gamle etikettprogrammet: endres noe her, må det prøveskrives på Brother-skriveren. */
+@font-face{font-family:"Etikett Serif";src:url(assets/etikett-youngserif.ttf) format("truetype")}
+@font-face{font-family:"Etikett Sans";src:url(assets/etikett-outfit.ttf) format("truetype");font-weight:400}
+@font-face{font-family:"Etikett Sans";src:url(assets/etikett-outfit-fet.ttf) format("truetype");font-weight:700}
+
+/* ---------- Siden ---------- */
+.etgrid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:start}
+.etvis{background:var(--sunk);border-radius:10px;padding:16px;display:flex;justify-content:center;min-width:296px}
+@media (max-width:760px){.etgrid{grid-template-columns:minmax(0,1fr)}.etvis{min-width:0}}
+.etvalg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.etvare{display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:8px;padding:9px 12px;cursor:pointer;font:inherit;font-weight:600;line-height:1.25}
+.etvare small{font-weight:400;font-size:12.5px;color:var(--muted)}
+.etvare:hover{border-color:var(--sage)}
+.etvare[aria-pressed=true]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.etvare[aria-pressed=true] small{color:inherit;opacity:.85}
+.etvekt input.txt{font-size:26px;font-weight:700;padding:6px 12px}
+.etsum{align-self:end;font-size:14px;color:var(--muted)}
+.etsum b{display:block;font-size:22px;color:var(--fg);white-space:nowrap}
+.etmeld{margin:0;font-size:14px;min-height:20px}
+.etmeld.feil{color:var(--danger)}
+.etmeld.ok{color:var(--ok)}
+table.grid.etpris td{padding:5px 4px}
+table.grid.etpris input.txt{min-width:76px;font-size:13.5px;padding:6px 8px}
+table.grid.etpris input.bred{min-width:190px}
+table.grid.etpris input.lang{min-width:440px}
+
+/* ---------- Felles for etikettene ---------- */
+.etk,.mlabel{background:#fff;color:#000;line-height:normal;overflow:hidden;position:relative;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.etk{font-family:"Etikett Sans",Arial,sans-serif;font-size:16px}
+.etk img{max-width:none}
+.etk svg{display:block;height:100%;width:auto}
+
+/* ---------- Kjøtt, 62 x 100 mm ---------- */
+.ek{width:58mm;height:96mm;display:flex;flex-direction:column;align-items:center}
+.etvis .ek{zoom:1.2}
+.ek-logo{width:34mm;margin-top:.4mm}
+.ek-stripe{position:relative;width:56mm;height:9mm;margin-top:1mm;display:flex;align-items:center;justify-content:center}
+.ek-stripe img{position:absolute;inset:0;width:100%;height:100%}
+.ek-stripe span{position:relative;font:400 6.5mm/1 "Etikett Serif",Georgia,serif;color:#fff;white-space:nowrap}
+.ek-navn{font-weight:700;font-size:3.3mm;margin-top:1.2mm}
+.ek-ing{font-size:2.05mm;text-align:center;margin-top:.5mm;width:55mm;line-height:1.3}
+.ek-opph{font-size:2.05mm;line-height:1.35;text-align:center;margin-top:.6mm;width:55mm;display:flex;flex-wrap:wrap;justify-content:center;column-gap:2.2mm}
+.ek-strek{width:54mm;border-top:.35mm solid #000;margin-top:1.1mm}
+.ek-tall{width:54mm;display:grid;grid-template-columns:1fr 1fr 1.25fr;margin-top:.8mm}
+.ek-tall i{font-style:normal;font-weight:700;font-size:1.9mm;display:block}
+.ek-tall b{font-weight:400;font-size:3.7mm;display:block;white-space:nowrap}
+.ek-tall .ek-sum b{font-weight:700;font-size:4.2mm}
+.ek-koder{width:54mm;display:flex;align-items:center;justify-content:center;gap:5mm;margin-top:1.2mm}
+.ek-ean{height:18.5mm;flex:none}
+.ek-id{flex:none;width:15mm;height:9.5mm;border:.35mm solid #000;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.ek-id small{font-size:1.6mm}
+.ek-id b{font-size:3.6mm;margin:.2mm 0}
+.ek-bunn{width:54mm;display:flex;align-items:center;gap:2mm;margin-top:auto}
+.ek-bunn .ek-segl{width:11mm}
+.ek-bunn .ek-ku{width:12mm}
+.ek-dato{font-size:2.15mm;line-height:1.35;white-space:nowrap}
+.ek-dato b{font-size:2.4mm}
+.ek-pakker{font-size:1.75mm;text-align:center;width:56mm;margin:.8mm 0 1mm;line-height:1.25}
+
+/* ---------- Pizza, 62 x 100 mm: topp og side på samme lapp ---------- */
+.ep .ek-logo{width:23mm;margin-top:0}
+.ep .ek-stripe{height:8mm;margin-top:.6mm}
+.ep .ek-strek{margin-top:.8mm}
+.ep .ek-pakker{font-size:1.6mm;margin:.6mm 0 0}
+.ep-topp{width:100%;height:74.5mm;display:flex;flex-direction:column;align-items:center;overflow:hidden}
+.ep-fra{font-size:3.2mm;margin-top:.8mm;line-height:1}
+.ep-fra b{font-size:4mm;letter-spacing:.2mm}
+.ep-under{font-size:2.1mm;margin-top:.4mm}
+.ep-ing{font-size:2.3mm;line-height:1.28;width:54mm;margin-top:.7mm;text-align:left}
+.ep-info{font-size:1.95mm;line-height:1.3;width:54mm;margin-top:.4mm;text-align:left}
+.ep-bunn{width:58mm;display:flex;align-items:center;justify-content:space-between;gap:1.2mm;margin-top:auto}
+.ep-tall{flex:none;width:15mm;display:flex;flex-direction:column;gap:.5mm;font-size:2.2mm;line-height:1.15}
+.ep-tall i{font-style:normal;font-weight:700;font-size:1.8mm;display:block}
+.ep-pris{font-weight:700;font-size:5mm;line-height:1}
+.ep-segl{width:8mm;flex:none}
+.etk .ep-ikon{width:7mm;height:7mm;flex:none}
+.ep-ean{height:15mm;flex:none}
+.ep-klipp{width:62mm;margin-left:-2mm;border-top:.3mm dashed #000;position:relative;height:0;margin-top:.8mm}
+.ep-klipp span{position:absolute;left:2mm;top:-2mm;background:#fff;font-size:2.4mm;line-height:1;padding:0 .6mm}
+.ep-side{width:100%;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.ep-side .st{font-weight:700;font-size:2.6mm;letter-spacing:.35mm}
+.ep-side .sn{font:400 8.5mm/1 "Etikett Serif",Georgia,serif;white-space:nowrap;margin:.8mm 0}
+.ep-side .ss{font-size:2.3mm}
+
+/* ---------- Lillelunden, 62 x 29 mm ---------- */
+.el{width:62mm;height:29mm;display:flex;flex-direction:column;align-items:center;padding:4mm 3.5mm .8mm}
+.etvis .el{zoom:1.25}
+.el-topp{width:100%;display:flex;justify-content:space-between;align-items:baseline;gap:2mm}
+.el-navn{font-weight:700;font-size:3mm;line-height:1.1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.el-pris{font-size:2.6mm;white-space:nowrap}
+.el-fra{font-size:1.9mm;width:100%;text-align:left;margin-top:.2mm;letter-spacing:.2mm}
+.el-ean{height:14mm;margin-top:auto}
+
+/* ---------- Oste-VM: produktetikett 62 x 40 mm, kolli-etikett 62 x 100 mm ---------- */
+.ev,.eo{font-family:Arial,Helvetica,sans-serif}
+.ev img,.eo img{display:block;width:100%;height:auto;image-rendering:pixelated;image-rendering:crisp-edges}
+.ev{width:62mm;height:40mm;padding:2.5mm 2.5mm 2mm;display:grid;grid-template-columns:1fr 32.9mm;grid-template-rows:1fr auto;column-gap:1.5mm}
+.etvis .ev{zoom:1.25}
+.ev-kode{font-size:5.2mm;font-weight:700;line-height:1.05;white-space:nowrap}
+.ev-dato{font-size:2.5mm;line-height:1.3;margin-top:1.5mm}
+.ev-bilde{grid-row:1/3;grid-column:2;align-self:center}
+.ev-bord{border:.35mm solid #000;font-size:3mm;padding:.8mm 1mm;text-align:center;align-self:end}
+.eo{width:62mm;height:100mm;padding:2.5mm 3mm;display:flex;flex-direction:column}
+.etvis .eo{zoom:1.15}
+.eo-til{font-size:2.6mm;font-weight:700}
+.eo-adr{font-size:3.15mm;font-weight:700;line-height:1.22;margin-top:.6mm}
+.eo-adr span{font-weight:400}
+.eo-midt{display:flex;align-items:center;gap:2mm;margin-top:1.5mm}
+.eo-bilde{width:33.9mm;flex:none}
+.eo-dato{font-size:2.4mm;line-height:1.3}
+.eo-slutt{font-size:1.75mm;line-height:1.25;margin-top:1.5mm}
+.eo-bunn{border-top:.35mm solid #000;margin-top:auto;padding-top:1.2mm;display:flex;justify-content:space-between;align-items:flex-end;gap:2mm}
+.eo-fra{font-size:2.4mm;line-height:1.3}
+.eo-nr{font-size:4mm;font-weight:700;white-space:nowrap}
+
+/* ---------- Gårdsmelk, 103,6 x 140 mm ---------- */
+.mlabel{width:103.6mm;height:140mm;font-family:Arial,Helvetica,sans-serif}
+.etvis .mlabel{zoom:.8}
+.mlabel .bg{position:absolute;left:1.5mm;top:3.7mm;width:100.6mm;height:133.7mm}
+.mlabel .t{position:absolute;left:0;right:0;text-align:center}
+.mlabel .navn{top:75.2mm;font-weight:700;font-size:8.4mm;line-height:1}
+.mlabel .navn .vol{font-weight:400;font-size:6.2mm}
+.mlabel .ing{top:85.6mm;font-size:3.5mm;line-height:1.35}
+.mlabel .hold{top:98mm;font-size:3.5mm;line-height:1.35}
+.mlabel .cb{position:absolute;left:65.05mm;top:109.5mm;width:35.8mm;height:24mm}
+.mlabel .cb svg{width:100%;height:100%;display:block}
+
+/* ---------- Utskrift: hver etikettype har sin egen papirstørrelse ---------- */
+#printArea{display:none}
+@page melk{size:103.6mm 140mm;margin:0}
+@page rull100{size:62mm 100mm;margin:0}
+@page rull40{size:62mm 40mm;margin:0}
+@page rull29{size:62mm 29mm;margin:0}
+@media print{
+  body:has(#printArea > *){background:#fff}
+  body:has(#printArea > *)::before,body:has(#printArea > *) > :not(#printArea){display:none!important}
+  #printArea{display:block}
+  #printArea > *{break-after:page}
+  #printArea > :last-child{break-after:auto}
+  #printArea > .mlabel{page:melk}
+  #printArea > .ek,#printArea > .eo{page:rull100}
+  #printArea > .ek{width:62mm;height:100mm;padding:2mm}
+  #printArea > .ep{padding-top:3.5mm}
+  #printArea > .ev{page:rull40}
+  #printArea > .el{page:rull29}
+}

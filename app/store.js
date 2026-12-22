@@ -241,7 +241,9 @@ const Store = (() => {
     return site;
   }
   const filSti = sti => sti.split("/").map(encodeURIComponent).join("/");
+  /* Uten område (sid = null) brukes Toddum-området. */
   async function hentJson(sid, sti){
+    sid = sid || siteId;
     let it;
     try { it = await g("GET", `/sites/${sid}/drive/root:/${filSti(sti)}`); }
     catch(e){ if(e.status === 404) return null; throw e; }
@@ -255,6 +257,7 @@ const Store = (() => {
   }
   /* Lagrer JSON. Med etag avvises lagringen (412) hvis noen andre har lagret i mellomtiden. */
   async function skrivJson(sid, sti, data, etag){
+    sid = sid || siteId;
     const t = await token();
     const h = { Authorization: "Bearer " + t, "Content-Type": "application/json" };
     if(etag) h["If-Match"] = etag;

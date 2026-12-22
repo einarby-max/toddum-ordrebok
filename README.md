@@ -43,7 +43,13 @@ Appen er en ren nettside uten server. Den publiseres til GitHub Pages hver gang 
 
 ## Etiketter
 
-Fanen **Etiketter** skriver ut melkeetiketter for 1 liter og 3 liter på Brother-skriveren (DK-22246, 103,6 mm). Tekster, holdbarhet og strekkoder ligger øverst i `app/etikett.js`. Hver størrelse må ha sin egen strekkode fra Susoft.
+Fanen **Etiketter** skriver ut alle etikettene til Gårdsbutikken på Brother QL-1110NWB: kjøtt, gårdsmelk (1 og 3 liter), pizza, Lillelunden og Oste-VM.
+
+- Varer, priser, tekster og strekkoder ligger i `Etiketter/etiketter.json` i SharePoint-området Toddum og endres under «Varer og priser». De gjelder på alle PC-er. Gamle versjoner finnes i versjonsloggen i SharePoint. **Legg dem ikke i repoet**, det er offentlig.
+- Uten filen kan bare melkeetiketten skrives ut (reservetekst i `app/etikett.js`).
+- Mål og utseende ligger i `app/etikett.css`. Hver etikettype har sin egen papirstørrelse (`@page`).
+- Loggen «Utskrevet» ligger i nettleseren på PC-en det skrives ut fra.
+- Skriftene Young Serif og Outfit har åpen lisens (SIL OFL 1.1).
 
 ## Likviditet (bare Einar og Silje)
 

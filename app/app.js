@@ -542,11 +542,13 @@ function bindGlobalt(){
   main.addEventListener("click", e=>{ if(e.target.closest("[data-act=lagreOrdre]") && Date.now()-(S.lagreMd||0)<1500) return; klikk(e); });
   main.addEventListener("change", endring);
   main.addEventListener("input", e=>{
+    if(Etikett.inndata(e)) return;
     const a=e.target.dataset.act;
     if(a==="leggTilSok"){ S.leggTil=e.target.value; S.sugIdx=0; render(); }
     if(a==="kundeSok"){ S.kundeSok=e.target.value; render(); }
   });
   main.addEventListener("keydown", e=>{
+    if(Etikett.tast(e)) return;
     if(e.target.id==="leggTil"){
       const sug=kundeTreff(S.leggTil).slice(0,8);
       if(e.key==="ArrowDown"){ S.sugIdx=Math.min(S.sugIdx+1,sug.length-1); render(); e.preventDefault(); }
@@ -561,6 +563,7 @@ function bindGlobalt(){
     if(Prod.submit(e.target)) return;
     if(window.Lager && Lager.submit(e.target)) return;
     if(window.Liq && Liq.submit(e.target)) return;
+    if(Etikett.submit(e.target)) return;
     if(e.target.id==="pakkForm"){ lagrePakk(e.target); return; }
     if(e.target.id==="kundeForm") lagreKunde(e.target);
     if(e.target.id==="nyttProduktForm") leggTilProdukt();
