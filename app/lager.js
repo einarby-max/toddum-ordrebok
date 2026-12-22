@@ -71,21 +71,61 @@ const Lager = (() => {
   function angreSendt(o) { const ids = L().rader.filter(r => r.ref === o.id && r.type === "sendt").map(r => r.id); planRender(); return Promise.all(ids.map(slettRad)); }
   /* Kan kalles på nytt når en avsluttet ysting rettes: radene har faste id-er, så de oppdateres i stedet for å føres dobbelt.
      Varer som er tatt bort fra ystingen, fjernes fra lageret. Står varen allerede i et annet rom, beholdes rommet. */
+  let lagerKo = Promise.resolve();
+  const iKo = fn => { const p = lagerKo.then(fn); lagerKo = p.catch(() => {}); return p; };
+  /* Leser lageret på nytt, slik at en opptelling gjort på en annen enhet er med før noe rettes. */
+  async function frisk() {
+    if (S.pending) return;
+    try { const r = await Store.hent("lager"); if (!S.pending) L().rader = r; } catch (e) { console.warn("Lager", e); }
+  }
+  /* Er varen telt etter at raden ble ført, viser opptellingen allerede det som faktisk sto i rommet. Da skal en retting av
+     ystingen ikke endre beholdningen: rettingen tas igjen på opptellingen. Returnerer opptellingen, eller undefined. */
+  const teltEtter = (varenr, rom, tid) => L().rader.filter(r => r.type === "telling" && r.varenr === varenr && (r.rom || "r1") === rom && (r.tid || "") > (tid || "")).sort((a, b) => (b.tid || "").localeCompare(a.tid || ""))[0];
+  function rettTelling(t, retting) {
+    const rund = n => Math.round(n * 1000) / 1000;
+    const m = /^Telt (.+), var .+$/.exec(t.merknad || ""), antall = rund(tall(t.antall) - retting);
+    return skrivRad({ ...t, antall, merknad: m ? `Telt ${m[1]}, var ${nf(rund(tall(m[1].replace("−", "-")) - antall))}` : t.merknad });
+  }
+  /* Endrer, legger til eller fjerner (rad = null) en rad ystingen har ført. ny = det som er bearbeidet etter opptellingen, og som derfor skal endre beholdningen. */
+  function settRad(id, varenr, rom, rad, refTid, nyEtter) {
+    const før = L().rader.find(r => r.id === id), t = refTid ? teltEtter(varenr, rom, refTid) : undefined, jobber = [];
+    const endret = tall(rad?.antall) - tall(før?.antall), ny = t && nyEtter ? nyEtter(t.tid) : 0, retting = t ? endret - ny : 0;
+    if (Math.abs(retting) > 1e-6) jobber.push(rettTelling(t, retting));
+    if (!rad) { if (før) jobber.push(slettRad(id)); return jobber; }
+    /* Tidspunktet beholdes når raden bare rettes, slik at også neste retting ser at varen er telt etterpå. */
+    const tid = t && !ny ? refTid : før && !endret ? før.tid : nå();
+    jobber.push(skrivRad({ id, varenr, rom, ...rad, tid })); return jobber;
+  }
   function produksjonInn(y, stille) {
     if (!Store.harListe("lager")) return Promise.resolve();
-    const rom = innRom(), jobber = [], prd = y.produsert || {};
-    for (const [v, n] of Object.entries(prd)) if (tall(n) > 0) { const id = `inn-${y.id}-${v}`, før = L().rader.find(r => r.id === id); jobber.push(skrivRad({ id, dato: y.dato || iDag(), varenr: v, antall: tall(n), rom: før?.rom || rom, type: "produksjon", ref: y.id, lot: y.lot || "", merknad: `Ysting ${dmy(y.dato)}` })); }
-    L().rader.filter(r => r.ref === y.id && r.type === "produksjon" && !(tall(prd[r.varenr]) > 0)).forEach(r => jobber.push(slettRad(r.id)));
-    if (!(tall(y.flote) > 0) && L().rader.some(r => r.id === `fl-${y.id}`)) jobber.push(slettRad(`fl-${y.id}`));
-    /* Fløte brukt i ystingen trekkes fra lagervaren som er koblet til fløte. */
-    const fl = lagervarer().find(x => x.kobling === "flote");
-    if (fl && tall(y.flote) > 0) { const n = Math.round(tall(y.flote) / (tall(fl.perEnhet) || 1) * 100) / 100; jobber.push(skrivRad({ id: `fl-${y.id}`, dato: y.dato || iDag(), varenr: lvKey(fl), antall: -n, rom: fl.rom || "r2", type: "forbruk", ref: y.id, lot: "", merknad: `${nf(tall(y.flote), 1)} l fløte i ysting ${dmy(y.dato)}` })); }
-    return Promise.all(jobber).then(() => { if (jobber.length && !stille) toast(`Produksjonen er satt inn i ${romNavn(rom)}${fl && tall(y.flote) > 0 ? `, og fløten er trukket fra ${fl.navn}` : ""}.`); });
+    return iKo(async () => {
+      await frisk();
+      const rom = innRom(), jobber = [], prd = y.produsert || {};
+      const gamle = L().rader.filter(r => r.ref === y.id && r.type === "produksjon");
+      /* En vare som legges til på en ysting som alt er ført på lager, regnes som ført samtidig med resten av ystingen. */
+      const førstTid = gamle.map(r => r.tid || "").sort()[0] || "";
+      const bearb = v => etter => (Array.isArray(y.bearbeidet) ? y.bearbeidet : []).filter(x => (x.tid || "") > etter).reduce((s, x) => s + (x.til === v ? tall(x.tilAnt) : 0) - (x.fra === v ? tall(x.fraAnt) : 0), 0);
+      for (const [v, n] of Object.entries(prd)) if (tall(n) > 0) { const id = `inn-${y.id}-${v}`, før = gamle.find(r => r.id === id); jobber.push(...settRad(id, v, før?.rom || rom, { dato: y.dato || iDag(), antall: tall(n), type: "produksjon", ref: y.id, lot: y.lot || "", merknad: `Ysting ${dmy(y.dato)}` }, før ? før.tid : førstTid, bearb(v))); }
+      gamle.filter(r => !(tall(prd[r.varenr]) > 0)).forEach(r => jobber.push(...settRad(r.id, r.varenr, r.rom || "r1", null, r.tid, bearb(r.varenr))));
+      const flGml = L().rader.find(r => r.id === `fl-${y.id}`);
+      if (!(tall(y.flote) > 0) && flGml) jobber.push(...settRad(flGml.id, flGml.varenr, flGml.rom || "r1", null, flGml.tid));
+      /* Fløte brukt i ystingen trekkes fra lagervaren som er koblet til fløte. */
+      const fl = lagervarer().find(x => x.kobling === "flote");
+      if (fl && tall(y.flote) > 0) { const n = Math.round(tall(y.flote) / (tall(fl.perEnhet) || 1) * 100) / 100; jobber.push(...settRad(`fl-${y.id}`, lvKey(fl), fl.rom || "r2", { dato: y.dato || iDag(), antall: -n, type: "forbruk", ref: y.id, lot: "", merknad: `${nf(tall(y.flote), 1)} l fløte i ysting ${dmy(y.dato)}` }, flGml?.tid)); }
+      await Promise.all(jobber);
+      if (jobber.length && !stille) toast(`Produksjonen er satt inn i ${romNavn(rom)}${fl && tall(y.flote) > 0 ? `, og fløten er trukket fra ${fl.navn}` : ""}.`);
+    });
   }
   function svinnUt(x, rom) { if (!Store.harListe("lager")) return Promise.resolve(); return skrivRad({ id: `sv-${x.id}`, dato: x.dato, varenr: x.varenr, antall: -tall(x.antall), rom: rom || "r1", type: "svinn", ref: x.id, lot: x.lot || "", merknad: x.arsak || "" }); }
   function slettRef(id) { return slettRad(id); }
   /* Når en ysting slettes, fjernes produksjonen og fløteforbruket den førte på lageret. */
-  function slettYsting(id) { const ids = L().rader.filter(r => r.ref === id && (r.type === "produksjon" || r.type === "forbruk")).map(r => r.id); planRender(); return Promise.all(ids.map(slettRad)); }
+  function slettYsting(id) {
+    return iKo(async () => {
+      await frisk();
+      const rader = L().rader.filter(r => r.ref === id && (r.type === "produksjon" || r.type === "forbruk"));
+      await Promise.all(rader.flatMap(r => settRad(r.id, r.varenr, r.rom || "r1", null, r.tid))); planRender();
+    });
+  }
   function romValg(valgt) { return romIds().map(r => `<option value="${r}" ${r === valgt ? "selected" : ""}>${esc(romNavn(r))}</option>`).join(""); }
 
   /* ---------- visning ---------- */
@@ -217,17 +257,19 @@ const Lager = (() => {
   function submit(form) {
     const l = L();
     if (form.id === "lgTellForm") {
-      const rom = form.dataset.id, b = beholdning(), tid = Date.now().toString(36), jobber = []; let n = 0; const feil = [];
+      const rom = form.dataset.id, b = beholdning(), tid = Date.now().toString(36), jobber = []; let n = 0, rettet = 0; const feil = [];
       for (const el of form.querySelectorAll("input[id^='lt-']")) {
         if (!el.value.trim()) continue; const key = el.id.slice(3);
         const telt = antallFor(key, el.value); if (telt === null) { feil.push(navnFor(key)); continue; }
         const før = (b[key] || {})[rom] || 0, diff = Math.round((telt - før) * 1000) / 1000; n++;
-        if (diff) jobber.push(skrivRad({ id: `t-${tid}-${rom}-${key}`, dato: iDag(), varenr: key, antall: diff, rom, type: "telling", ref: `t-${tid}`, lot: "", merknad: `Telt ${nf(telt)}, var ${nf(før)}` }));
+        /* Føres også når tallet stemmer, så senere rettinger av ystinger ser at varen er telt. */
+        if (diff) rettet++;
+        jobber.push(skrivRad({ id: `t-${tid}-${rom}-${key}`, dato: iDag(), varenr: key, antall: diff, rom, type: "telling", ref: `t-${tid}`, lot: "", merknad: `Telt ${nf(telt)}, var ${nf(før)}` }));
       }
       if (feil.length) { toast(`Forstår ikke antallet for ${feil.join(", ")}. Skriv f.eks. 12, 2,5, 3dp eller 3dp+2.`); return true; }
       if (!n) { toast("Skriv antall for minst én vare."); return true; }
       lukk("lgTellForm|" + rom);
-      Promise.all(jobber).then(() => toast(`✓ Opptellingen av ${romNavn(rom)} er lagret (${n} varer, ${jobber.length} rettet).`));
+      Promise.all(jobber).then(() => toast(`✓ Opptellingen av ${romNavn(rom)} er lagret (${n} varer, ${rettet} rettet).`));
       return true;
     }
     if (form.id === "lgSkjema") {
