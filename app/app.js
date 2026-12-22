@@ -174,6 +174,7 @@ function render(){
   else if(S.tab==="transport") main.innerHTML=visTransport();
   else if(S.tab==="prod") main.innerHTML=Prod.vis();
   else if(S.tab==="lager") main.innerHTML=Lager.vis();
+  else if(S.tab==="etikett") main.innerHTML=Etikett.vis();
   else if(S.tab==="likviditet") main.innerHTML=window.Liq&&Liq.harTilgang()?Liq.vis():"";
   else main.innerHTML=visProdukter();
   gjenopprettUtkast();
@@ -573,6 +574,7 @@ function klikk(e){
   if(Prod.klikk(el)) return;
   if(window.Lager && Lager.klikk(el)) return;
   if(window.Liq && Liq.klikk(el)) return;
+  if(Etikett.klikk(el)) return;
   const a=el.dataset.act, id=el.dataset.id;
   if(a==="toggle"){ if(e.target.closest("select,input,button:not([data-act=toggle])")) return; S.open.has(id)?S.open.delete(id):S.open.add(id); S.confirmDel=null; render(); }
   else if(a==="nyOrdre") nyOrdre(id);
@@ -637,6 +639,7 @@ function endring(e){
   if(Prod.endring(e)) return;
   if(window.Lager && Lager.endring(e)) return;
   if(window.Liq && Liq.endring(e)) return;
+  if(Etikett.endring(e)) return;
   const t=e.target, a=t.dataset.act, id=t.dataset.id;
   if(t.id==="importFil" && t.files && t.files[0]){
     const fil=t.files[0];

@@ -41,6 +41,10 @@ Appen er en ren nettside uten server. Den publiseres til GitHub Pages hver gang 
 - **Antall:** Oppgis i salgsenheten, det vil si beger, spann, kg eller liter. Skriver man «4dp», blir det fire detaljistpakninger.
 - **Faste ordre:** Kan settes til hver uke, partallsuker eller oddetallsuker. De lagres på kunden.
 
+## Etiketter
+
+Fanen **Etiketter** skriver ut melkeetiketter for 1 liter og 3 liter på Brother-skriveren (DK-22246, 103,6 mm). Tekster, holdbarhet og strekkoder ligger øverst i `app/etikett.js`. Hver størrelse må ha sin egen strekkode fra Susoft.
+
 ## Likviditet (bare Einar og Silje)
 
 Fanen **Likviditet** viser banksaldo, kassekreditt, kundefakturaer, regninger, skatter og en prognose for de neste 8 ukene for ysteriet og Siljes enk.
